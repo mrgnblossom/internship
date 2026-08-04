@@ -2,6 +2,7 @@ package com.example.internship_project
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -530,7 +533,7 @@ fun ChannelSidebar(
                 )
             }
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(24.dp))
 
             Text(
                 text = "CHANNELS",
@@ -581,6 +584,91 @@ fun ChannelSidebar(
                 Spacer(Modifier.width(8.dp))
                 Text("New Action", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
+        }
+    }
+}
+
+@Composable
+fun CircularHaloProgress(
+    progress: Float,
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(contentAlignment = Alignment.Center, modifier = modifier.size(140.dp)) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+            val strokeWidth = 10.dp.toPx()
+            // Background track
+            drawArc(
+                color = Color.LightGray.copy(alpha = 0.2f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+            // Progress arc
+            drawArc(
+                color = color,
+                startAngle = -90f,
+                sweepAngle = 360f * progress,
+                useCenter = false,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = DarkBlueGray
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.Gray,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+fun ActivityDashboard(activities: List<Activity>, statusList: List<String>) {
+    val total = activities.size
+    
+    Surface(
+        color = Color.White,
+        modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 2f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val displayStatuses = statusList.ifEmpty { listOf("assigned", "in progress", "finished") }
+            
+            displayStatuses.forEach { status ->
+                val statusActivities = activities.filter { it.actionStatus.equals(status, ignoreCase = true) }
+                val count = statusActivities.size
+                val progress = if (total > 0) count.toFloat() / total.toFloat() else 0f
+                
+                CircularHaloProgress(
+                    progress = progress,
+                    label = status.uppercase(),
+                    value = count.toString(),
+                    color = getStatusColor(status)
+                )
+            }
+            
+            VerticalDivider(modifier = Modifier.height(60.dp).padding(horizontal = 16.dp), color = BorderGray)
+
+            CircularHaloProgress(
+                progress = 1f,
+                label = "TOTAL",
+                value = total.toString(),
+                color = DarkBlueGray
+            )
         }
     }
 }
@@ -698,71 +786,6 @@ fun FilterDropdown(
 }
 
 @Composable
-fun ActivityDashboard(activities: List<Activity>, statusList: List<String>) {
-    val total = activities.size
-    
-    Surface(
-        color = Color.White,
-        modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 2f)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp).fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val displayStatuses = statusList.ifEmpty { listOf("assigned", "in progress", "finished") }
-            
-            displayStatuses.forEach { status ->
-                val statusActivities = activities.filter { it.actionStatus.equals(status, ignoreCase = true) }
-                val count = statusActivities.size
-                val percentage = if (total > 0) (count.toFloat() / total.toFloat() * 100).toInt() else 0
-                
-                val avgCompletion = if (status.equals("in progress", ignoreCase = true) && count > 0) {
-                    statusActivities.map { it.completionRate.replace("%", "").toIntOrNull() ?: 0 }.average().toInt()
-                } else {
-                    null
-                }
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "$percentage%",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = getStatusColor(status)
-                    )
-                    Text(
-                        text = status.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Gray
-                    )
-                    if (avgCompletion != null) {
-                        Text(
-                            text = "($avgCompletion% avg)",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 11.sp,
-                            color = Color.LightGray
-                        )
-                    }
-                }
-            }
-            
-            VerticalDivider(modifier = Modifier.height(40.dp).padding(horizontal = 16.dp), color = BorderGray)
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(0.7f)) {
-                Text(
-                    text = total.toString(),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = DarkBlueGray
-                )
-                Text(text = "TOTAL", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.Gray)
-            }
-        }
-    }
-}
-
-@Composable
 fun ActivityItem(
     activity: Activity,
     onEdit: (Activity) -> Unit,
@@ -828,11 +851,11 @@ fun ActivityItem(
                                 )
                             }
                         }
-                        IconButton(onClick = { onEdit(activity) }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.Edit, "Edit", tint = MutedBlue, modifier = Modifier.size(20.dp))
+                        IconButton(onClick = { onEdit(activity) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.Edit, "Edit", tint = MutedBlue, modifier = Modifier.size(18.dp))
                         }
-                        IconButton(onClick = { onDelete(activity) }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.Delete, "Delete", tint = Color(0xFFE74C3C), modifier = Modifier.size(20.dp))
+                        IconButton(onClick = { onDelete(activity) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.Delete, "Delete", tint = Color(0xFFE74C3C), modifier = Modifier.size(18.dp))
                         }
                         Icon(
                             imageVector = Icons.Default.ArrowDropDown,
@@ -857,7 +880,7 @@ fun ActivityItem(
                             Text(text = activity.completionRate, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
                         }
 
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(8.dp))
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             InfoLabel(Icons.Default.Star, "Status: ${activity.actionStatus.uppercase()}", statusColor)
@@ -867,7 +890,7 @@ fun ActivityItem(
                             InfoLabel(Icons.Default.DateRange, "Target Date: ${activity.targetDate}")
                         }
 
-                        HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
+                        HorizontalDivider(Modifier.padding(vertical = 12.dp), color = BorderGray)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -881,8 +904,7 @@ fun ActivityItem(
                             )
                             TextButton(onClick = { onAddSubTask(activity.actionNumber) }, colors = ButtonDefaults.textButtonColors(contentColor = MutedBlue)) {
                                 Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Add New", fontSize = 12.sp)
+                                Text("Add", fontSize = 12.sp)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -892,10 +914,11 @@ fun ActivityItem(
                                 onEdit = { onEditSubTask(subTask) },
                                 onDelete = { onDeleteSubTask(subTask.subtaskId) }
                             )
+                            Spacer(Modifier.height(8.dp))
                         }
 
                         if (activity.actionResponse.isNotEmpty()) {
-                            HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
+                            HorizontalDivider(Modifier.padding(vertical = 12.dp), color = BorderGray)
                             Text(text = "ACTION RESPONSE", style = MaterialTheme.typography.labelLarge, color = Color.Gray, fontWeight = FontWeight.Bold)
                             Text(text = activity.actionResponse, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp), color = Color(0xFF34495E))
                         }
