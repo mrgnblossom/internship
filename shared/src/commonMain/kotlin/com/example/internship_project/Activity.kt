@@ -1,14 +1,34 @@
 package com.example.internship_project
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.*
+
+/**
+ * A custom serializer that automatically converts a single JSON element into a list.
+ * This handles cases where the backend returns a single string instead of an array.
+ */
+object FlexibleStringListSerializer : JsonTransformingSerializer<List<String>>(
+    ListSerializer(String.serializer())
+) {
+    override fun transformDeserialize(element: JsonElement): JsonElement {
+        // If it's not an array, wrap it in one: "User" -> ["User"]
+        return if (element !is JsonArray) JsonArray(listOf(element)) else element
+    }
+}
 
 @Serializable
 data class Activity(
     @SerialName("action_number")
     val actionNumber: String,
+    
+    @Serializable(with = FlexibleStringListSerializer::class)
     @SerialName("assigned_to")
-    val assignedTo: String,
+    val assignedTo: List<String>, 
+    
     val description: String,
     val channel: String,
     @SerialName("sub_channel")
@@ -42,7 +62,7 @@ data class SubTask(
     val taskName: String,
     val explanation: String,
     val status: String,
-    val channel: String = "" // Added channel to SubTask
+    val channel: String = "" 
 )
 
 @Serializable

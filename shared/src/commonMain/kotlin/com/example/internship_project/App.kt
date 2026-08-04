@@ -96,7 +96,7 @@ fun App() {
             val matchesSearch = activity.description.contains(searchQuery, ignoreCase = true) || 
                               activity.actionNumber.contains(searchQuery, ignoreCase = true)
             val matchesStatus = selectedStatus == "All" || activity.actionStatus.equals(selectedStatus, ignoreCase = true)
-            val matchesStaff = selectedStaff == "All" || activity.assignedTo.equals(selectedStaff, ignoreCase = true)
+            val matchesStaff = selectedStaff == "All" || activity.assignedTo.any { it.equals(selectedStaff, ignoreCase = true) }
             val matchesChannel = selectedChannel == "All" || activity.channel.equals(selectedChannel, ignoreCase = true)
             
             matchesSearch && matchesStatus && matchesStaff && matchesChannel
@@ -178,7 +178,6 @@ fun App() {
                                                 searchQuery = ""
                                                 selectedStatus = "All"
                                                 selectedStaff = "All"
-                                                // Kept selectedChannel to maintain current view
                                             }
                                         )
 
@@ -640,7 +639,7 @@ fun ActivityItem(
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             InfoLabel(Icons.Default.Star, "Status: ${activity.actionStatus.uppercase()}", statusColor)
-                            InfoLabel(Icons.Default.Person, "Assigned to: ${activity.assignedTo}")
+                            InfoLabel(Icons.Default.Person, "Assigned to: ${activity.assignedTo.joinToString(", ")}")
                             InfoLabel(Icons.Default.Info, "Channel: ${activity.channel} (${activity.subChannel})")
                             InfoLabel(Icons.AutoMirrored.Filled.List, "Category: ${activity.category} > ${activity.subCategory}")
                             InfoLabel(Icons.Default.DateRange, "Target Date: ${activity.targetDate}")
@@ -773,7 +772,7 @@ fun ActivityFormScreen(
     onConfirm: (Activity) -> Unit
 ) {
     var descState by remember { mutableStateOf(activity?.description ?: "") }
-    var assignedToState by remember { mutableStateOf(activity?.assignedTo ?: staffList.firstOrNull().orEmpty()) }
+    var assignedToState by remember { mutableStateOf(activity?.assignedTo ?: emptyList<String>()) }
     var channelState by remember { mutableStateOf(activity?.channel ?: channelList.firstOrNull().orEmpty()) }
     var subChannelState by remember { mutableStateOf(activity?.subChannel ?: "") }
     var categoryState by remember { mutableStateOf(activity?.category ?: "") }
@@ -812,15 +811,31 @@ fun ActivityFormScreen(
                 modifier = Modifier.weight(1f)
             ) {
                 OutlinedTextField(
-                    value = assignedToState, onValueChange = {}, readOnly = true,
-                    label = { Text("Lead Responsible") },
+                    value = assignedToState.joinToString(", "), onValueChange = {}, readOnly = true,
+                    label = { Text("Leads Responsible (Select Multiple)") },
                     leadingIcon = { Icon(Icons.Default.Person, null) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) },
                     modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
                 )
                 ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }) {
                     staffList.forEach { staff ->
-                        DropdownMenuItem(text = { Text(staff) }, onClick = { assignedToState = staff; staffExpanded = false })
+                        val isSelected = assignedToState.contains(staff)
+                        DropdownMenuItem(
+                            text = { 
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = isSelected, onCheckedChange = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(staff) 
+                                }
+                            }, 
+                            onClick = { 
+                                assignedToState = if (isSelected) {
+                                    assignedToState - staff
+                                } else {
+                                    assignedToState + staff
+                                }
+                            }
+                        )
                     }
                 }
             }
@@ -908,6 +923,7 @@ fun ActivityFormScreen(
             TextButton(onClick = onBack) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
             Button(
+                enabled = assignedToState.isNotEmpty(), // Minimum 1 required
                 onClick = {
                     onConfirm(
                         Activity(
