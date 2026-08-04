@@ -787,143 +787,173 @@ fun ActivityFormScreen(
     var statusExpanded by remember { mutableStateOf(false) }
     var channelExpanded by remember { mutableStateOf(false) }
 
+    var selectedTabIndex by remember { mutableStateOf(0) }
+    val tabs = listOf("Action Information", "Action Details")
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Core Information", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-        
-        OutlinedTextField(
-            value = descState,
-            onValueChange = { descState = it },
-            label = { Text("Task Description") },
-            modifier = Modifier.fillMaxWidth(),
-            leadingIcon = { Icon(Icons.Default.Info, null) }
-        )
-        
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            ExposedDropdownMenuBox(
-                expanded = staffExpanded, 
-                onExpandedChange = { staffExpanded = it },
-                modifier = Modifier.weight(1f)
-            ) {
-                OutlinedTextField(
-                    value = assignedToState.joinToString(", "), onValueChange = {}, readOnly = true,
-                    label = { Text("Leads Responsible (Select Multiple)") },
-                    leadingIcon = { Icon(Icons.Default.Person, null) },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) },
-                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
+        TabRow(selectedTabIndex = selectedTabIndex, modifier = Modifier.padding(bottom = 16.dp)) {
+            tabs.forEachIndexed { index, title ->
+                Tab(
+                    selected = selectedTabIndex == index,
+                    onClick = { selectedTabIndex = index },
+                    text = { Text(title, fontWeight = FontWeight.Bold) }
                 )
-                ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }) {
-                    staffList.forEach { staff ->
-                        val isSelected = assignedToState.contains(staff)
-                        DropdownMenuItem(
-                            text = { 
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(checked = isSelected, onCheckedChange = null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(staff) 
-                                }
-                            }, 
-                            onClick = { 
-                                assignedToState = if (isSelected) {
-                                    assignedToState - staff
-                                } else {
-                                    assignedToState + staff
-                                }
-                            }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (selectedTabIndex == 0) {
+                // Action Information Section
+                Text("Information Overview", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                
+                OutlinedTextField(
+                    value = targetDateState,
+                    onValueChange = { targetDateState = it },
+                    label = { Text("Target Date") },
+                    leadingIcon = { Icon(Icons.Default.DateRange, null) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = descState,
+                    onValueChange = { descState = it },
+                    label = { Text("Task Description") },
+                    modifier = Modifier.fillMaxWidth(),
+                    leadingIcon = { Icon(Icons.Default.Info, null) },
+                    minLines = 3
+                )
+            } else {
+                // Action Details Section
+                Text("Core Details", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    ExposedDropdownMenuBox(
+                        expanded = staffExpanded, 
+                        onExpandedChange = { staffExpanded = it },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = assignedToState.joinToString(", "), onValueChange = {}, readOnly = true,
+                            label = { Text("Leads Responsible") },
+                            leadingIcon = { Icon(Icons.Default.Person, null) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) },
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
                         )
-                    }
-                }
-            }
-
-            ExposedDropdownMenuBox(
-                expanded = statusExpanded, 
-                onExpandedChange = { statusExpanded = it },
-                modifier = Modifier.weight(1f)
-            ) {
-                OutlinedTextField(
-                    value = statusState, onValueChange = {}, readOnly = true,
-                    label = { Text("Action Status") },
-                    leadingIcon = { Icon(Icons.Default.Star, null) },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) },
-                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
-                )
-                ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }) {
-                    val displayStatuses = statusList.ifEmpty { listOf("assigned", "in progress", "finished") }
-                    displayStatuses.forEach { status ->
-                        DropdownMenuItem(
-                            text = { Text(status) }, 
-                            onClick = { 
-                                statusState = status
-                                statusExpanded = false
-                                if (status.equals("finished", ignoreCase = true)) {
-                                    completionRateState = "100%"
-                                } else if (status.equals("assigned", ignoreCase = true)) {
-                                    completionRateState = "0%"
-                                }
+                        ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }) {
+                            staffList.forEach { staff ->
+                                val isSelected = assignedToState.contains(staff)
+                                DropdownMenuItem(
+                                    text = { 
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Checkbox(checked = isSelected, onCheckedChange = null)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(staff) 
+                                        }
+                                    }, 
+                                    onClick = { 
+                                        assignedToState = if (isSelected) {
+                                            assignedToState - staff
+                                        } else {
+                                            assignedToState + staff
+                                        }
+                                    }
+                                )
                             }
+                        }
+                    }
+
+                    ExposedDropdownMenuBox(
+                        expanded = statusExpanded, 
+                        onExpandedChange = { statusExpanded = it },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = statusState, onValueChange = {}, readOnly = true,
+                            label = { Text("Action Status") },
+                            leadingIcon = { Icon(Icons.Default.Star, null) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) },
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
                         )
+                        ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }) {
+                            val displayStatuses = statusList.ifEmpty { listOf("assigned", "in progress", "finished") }
+                            displayStatuses.forEach { status ->
+                                DropdownMenuItem(
+                                    text = { Text(status) }, 
+                                    onClick = { 
+                                        statusState = status
+                                        statusExpanded = false
+                                        if (status.equals("finished", ignoreCase = true)) {
+                                            completionRateState = "100%"
+                                        } else if (status.equals("assigned", ignoreCase = true)) {
+                                            completionRateState = "0%"
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
-            }
-        }
 
-        Text("Service Channel & Categorization", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-        
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            ExposedDropdownMenuBox(
-                expanded = channelExpanded, 
-                onExpandedChange = { channelExpanded = it },
-                modifier = Modifier.weight(1f)
-            ) {
+                Text("Channel & Categorization", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    ExposedDropdownMenuBox(
+                        expanded = channelExpanded, 
+                        onExpandedChange = { channelExpanded = it },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = channelState, onValueChange = {}, readOnly = true,
+                            label = { Text("Channel") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = channelExpanded) },
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(expanded = channelExpanded, onDismissRequest = { channelExpanded = false }) {
+                            channelList.forEach { channel ->
+                                DropdownMenuItem(text = { Text(channel) }, onClick = { channelState = channel; channelExpanded = false })
+                            }
+                        }
+                    }
+                    OutlinedTextField(value = subChannelState, onValueChange = { subChannelState = it }, label = { Text("Sub-Channel") }, modifier = Modifier.weight(1f))
+                }
+
+                OutlinedTextField(value = categoryState, onValueChange = { categoryState = it }, label = { Text("Category") }, modifier = Modifier.fillMaxWidth())
+                
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    OutlinedTextField(value = subCategoryState, onValueChange = { subCategoryState = it }, label = { Text("Sub-Category") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = subCategory2State, onValueChange = { subCategory2State = it }, label = { Text("Sub-Category 2") }, modifier = Modifier.weight(1f))
+                }
+
+                Text("Progress & Feedback", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                
+                OutlinedTextField(value = completionRateState, onValueChange = { completionRateState = it }, label = { Text("Progress (%)") }, modifier = Modifier.fillMaxWidth())
+
                 OutlinedTextField(
-                    value = channelState, onValueChange = {}, readOnly = true,
-                    label = { Text("Channel") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = channelExpanded) },
-                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
+                    value = actionResponseState,
+                    onValueChange = { actionResponseState = it },
+                    label = { Text("Action Response Detail") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3
                 )
-                ExposedDropdownMenu(expanded = channelExpanded, onDismissRequest = { channelExpanded = false }) {
-                    channelList.forEach { channel ->
-                        DropdownMenuItem(text = { Text(channel) }, onClick = { channelState = channel; channelExpanded = false })
-                    }
-                }
             }
-            OutlinedTextField(value = subChannelState, onValueChange = { subChannelState = it }, label = { Text("Sub-Channel") }, modifier = Modifier.weight(1f))
+            
+            Spacer(Modifier.height(24.dp))
         }
 
-        OutlinedTextField(value = categoryState, onValueChange = { categoryState = it }, label = { Text("Category") }, modifier = Modifier.fillMaxWidth())
-        
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            OutlinedTextField(value = subCategoryState, onValueChange = { subCategoryState = it }, label = { Text("Sub-Category") }, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = subCategory2State, onValueChange = { subCategory2State = it }, label = { Text("Sub-Category 2") }, modifier = Modifier.weight(1f))
-        }
-
-        Text("Timeline & Results", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-        
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            OutlinedTextField(value = completionRateState, onValueChange = { completionRateState = it }, label = { Text("Progress (%)") }, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = targetDateState, onValueChange = { targetDateState = it }, label = { Text("Target Date") }, leadingIcon = { Icon(Icons.Default.DateRange, null) }, modifier = Modifier.weight(1f))
-        }
-
-        OutlinedTextField(
-            value = actionResponseState,
-            onValueChange = { actionResponseState = it },
-            label = { Text("Action Response Detail") },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 3
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onBack) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
             Button(
-                enabled = assignedToState.isNotEmpty(), // Minimum 1 required
+                enabled = assignedToState.isNotEmpty(),
                 onClick = {
                     onConfirm(
                         Activity(
@@ -947,7 +977,6 @@ fun ActivityFormScreen(
                 Text("Save Action Profile", fontWeight = FontWeight.Bold)
             }
         }
-        Spacer(Modifier.height(50.dp))
     }
 }
 
