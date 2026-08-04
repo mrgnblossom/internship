@@ -37,3 +37,8 @@ data class ActivityResponse(
 data class StaffResponse(
     val staff: List<String>
 )
+
+@Serializable
+data class StatusResponse(
+    val status: List<String>
+)

@@ -29,6 +29,7 @@ class ApiService {
 
     private val baseUrl = "http://localhost:3001/activities"
     private val staffUrl = "http://localhost:3001/staff"
+    private val statusUrl = "http://localhost:3001/status"
 
     suspend fun getActivities(): List<Activity> {
         val response = try {
@@ -47,7 +48,6 @@ class ApiService {
         return try {
             val element = json.parseToJsonElement(bodyString)
             when {
-                // Support both { "action": [...] } and raw [...]
                 element is JsonObject && element.containsKey("action") -> {
                     json.decodeFromJsonElement<List<Activity>>(element["action"]!!)
                 }
@@ -83,6 +83,25 @@ class ApiService {
         }
     }
 
+    suspend fun getStatusList(): List<String> {
+        val response = try { client.get(statusUrl) } catch (e: Exception) { return emptyList() }
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
+
+        return try {
+            val element = json.parseToJsonElement(bodyString)
+            if (element is JsonObject && element.containsKey("status")) {
+                json.decodeFromJsonElement<List<String>>(element["status"]!!)
+            } else if (element is JsonArray) {
+                json.decodeFromJsonElement<List<String>>(element)
+            } else {
+                emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     suspend fun addActivity(activity: Activity) {
         client.post(baseUrl) {
             contentType(ContentType.Application.Json)
@@ -91,7 +110,6 @@ class ApiService {
     }
 
     suspend fun updateActivity(activity: Activity) {
-        // Specifically targets the individual resource for updating
         client.put("$baseUrl/${activity.actionNumber}") {
             contentType(ContentType.Application.Json)
             setBody(activity)

@@ -33,6 +33,7 @@ fun App() {
         val scope = rememberCoroutineScope()
         var activities by remember { mutableStateOf<List<Activity>>(emptyList()) }
         var staffList by remember { mutableStateOf<List<String>>(emptyList()) }
+        var statusList by remember { mutableStateOf<List<String>>(emptyList()) }
         var isLoading by remember { mutableStateOf(true) }
         var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -46,6 +47,7 @@ fun App() {
                     val result = apiService.getActivities()
                     activities = result
                     staffList = apiService.getStaff()
+                    statusList = apiService.getStatusList()
                     errorMessage = null
                 } catch (e: Exception) {
                     errorMessage = e.message ?: "Failed to fetch data"
@@ -139,6 +141,7 @@ fun App() {
             ActivityDialog(
                 activity = editingActivity,
                 staffList = staffList,
+                statusList = statusList,
                 onDismiss = { showDialog = false },
                 onConfirm = { activityData ->
                     scope.launch {
@@ -291,6 +294,7 @@ fun InfoLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, text: Strin
 fun ActivityDialog(
     activity: Activity?,
     staffList: List<String>,
+    statusList: List<String>,
     onDismiss: () -> Unit,
     onConfirm: (Activity) -> Unit
 ) {
@@ -302,13 +306,12 @@ fun ActivityDialog(
     var subCategoryState by remember { mutableStateOf(activity?.subCategory ?: "") }
     var subCategory2State by remember { mutableStateOf(activity?.subCategory2 ?: "") }
     var completionRateState by remember { mutableStateOf(activity?.completionRate ?: "0%") }
-    var statusState by remember { mutableStateOf(activity?.actionStatus ?: "assigned") }
+    var statusState by remember { mutableStateOf(activity?.actionStatus ?: if (statusList.isNotEmpty()) statusList[0] else "assigned") }
     var targetDateState by remember { mutableStateOf(activity?.targetDate ?: "") }
     var actionResponseState by remember { mutableStateOf(activity?.actionResponse ?: "") }
 
     var staffExpanded by remember { mutableStateOf(false) }
     var statusExpanded by remember { mutableStateOf(false) }
-    val statusOptions = listOf("assigned", "in progress", "finished")
 
     AlertDialog(
         onDismissRequest = { onDismiss() },
@@ -351,7 +354,7 @@ fun ActivityDialog(
                         modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
                     )
                     ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }) {
-                        statusOptions.forEach { status ->
+                        statusList.forEach { status ->
                             DropdownMenuItem(text = { Text(status) }, onClick = { statusState = status; statusExpanded = false })
                         }
                     }
