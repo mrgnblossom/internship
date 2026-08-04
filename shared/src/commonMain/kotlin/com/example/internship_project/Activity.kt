@@ -20,6 +20,8 @@ data class Activity(
     val subCategory2: String,
     @SerialName("completion_rate")
     val completionRate: String,
+    @SerialName("action_status")
+    val actionStatus: String,
     @SerialName("target_date")
     val targetDate: String,
     @SerialName("action_response")

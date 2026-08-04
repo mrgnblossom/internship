@@ -1,6 +1,7 @@
 package com.example.internship_project
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,8 +17,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -172,17 +175,26 @@ fun ActivityItem(
     onDelete: (Activity) -> Unit
 ) {
     var isExpanded by remember { mutableStateOf(false) }
+    val rotationState by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f)
 
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { isExpanded = !isExpanded },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { isExpanded = !isExpanded },
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+        colors = CardDefaults.cardColors(
+            containerColor = if (isExpanded) 
+                MaterialTheme.colorScheme.surfaceVariant 
+            else 
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+        )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            // Header: Always Visible
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -195,49 +207,58 @@ fun ActivityItem(
                         text = activity.description,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        lineHeight = 22.sp
+                        lineHeight = 22.sp,
+                        maxLines = if (isExpanded) Int.MAX_VALUE else 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Row {
+                
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { onEdit(activity) }) {
                         Icon(Icons.Default.Edit, "Edit", tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(onClick = { onDelete(activity) }) {
                         Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
                     }
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = "Expand",
+                        modifier = Modifier.rotate(rotationState)
+                    )
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            // Expanded Details
+            AnimatedVisibility(visible = isExpanded) {
+                Column(modifier = Modifier.padding(top = 16.dp)) {
+                    // Progress Section
+                    val rateInt = activity.completionRate.replace("%", "").toIntOrNull() ?: 0
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LinearProgressIndicator(
+                            progress = { (rateInt / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.weight(1f).height(8.dp).clip(CircleShape),
+                            color = if (rateInt >= 100) Color(0xFF43A047) else MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = activity.completionRate,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
 
-            val rateInt = activity.completionRate.replace("%", "").toIntOrNull() ?: 0
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LinearProgressIndicator(
-                    progress = { (rateInt / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.weight(1f).height(8.dp).clip(CircleShape),
-                    color = if (rateInt >= 100) Color(0xFF43A047) else MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = activity.completionRate,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
+                    Spacer(Modifier.height(16.dp))
 
-            Spacer(Modifier.height(16.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        InfoLabel(Icons.Default.Star, "Status: ${activity.actionStatus.uppercase()}")
+                        InfoLabel(Icons.Default.Person, "Assigned to: ${activity.assignedTo}")
+                        InfoLabel(Icons.Default.Info, "Channel: ${activity.channel} (${activity.subChannel})")
+                        InfoLabel(Icons.AutoMirrored.Filled.List, "Category: ${activity.category} > ${activity.subCategory}")
+                        InfoLabel(Icons.Default.DateRange, "Target Date: ${activity.targetDate}")
+                    }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                InfoLabel(Icons.Default.Person, "Assigned to: ${activity.assignedTo}")
-                InfoLabel(Icons.Default.Info, "Channel: ${activity.channel} (${activity.subChannel})")
-                InfoLabel(Icons.AutoMirrored.Filled.List, "Category: ${activity.category} > ${activity.subCategory}")
-                InfoLabel(Icons.Default.DateRange, "Target Date: ${activity.targetDate}")
-            }
-
-            if (activity.actionResponse.isNotEmpty()) {
-                AnimatedVisibility(visible = isExpanded) {
-                    Column {
+                    if (activity.actionResponse.isNotEmpty()) {
                         HorizontalDivider(Modifier.padding(vertical = 12.dp))
                         Text(
                             text = "ACTION RESPONSE",
@@ -274,17 +295,20 @@ fun ActivityDialog(
     onConfirm: (Activity) -> Unit
 ) {
     var descState by remember { mutableStateOf(activity?.description ?: "") }
-    var assignedState by remember { mutableStateOf(activity?.assignedTo ?: if (staffList.isNotEmpty()) staffList[0] else "") }
+    var assignedToState by remember { mutableStateOf(activity?.assignedTo ?: if (staffList.isNotEmpty()) staffList[0] else "") }
     var channelState by remember { mutableStateOf(activity?.channel ?: "") }
     var subChannelState by remember { mutableStateOf(activity?.subChannel ?: "") }
     var categoryState by remember { mutableStateOf(activity?.category ?: "") }
     var subCategoryState by remember { mutableStateOf(activity?.subCategory ?: "") }
     var subCategory2State by remember { mutableStateOf(activity?.subCategory2 ?: "") }
-    var completionState by remember { mutableStateOf(activity?.completionRate ?: "0%") }
+    var completionRateState by remember { mutableStateOf(activity?.completionRate ?: "0%") }
+    var statusState by remember { mutableStateOf(activity?.actionStatus ?: "assigned") }
     var targetDateState by remember { mutableStateOf(activity?.targetDate ?: "") }
     var actionResponseState by remember { mutableStateOf(activity?.actionResponse ?: "") }
 
     var staffExpanded by remember { mutableStateOf(false) }
+    var statusExpanded by remember { mutableStateOf(false) }
+    val statusOptions = listOf("assigned", "in progress", "finished")
 
     AlertDialog(
         onDismissRequest = { onDismiss() },
@@ -305,7 +329,7 @@ fun ActivityDialog(
                 
                 ExposedDropdownMenuBox(expanded = staffExpanded, onExpandedChange = { staffExpanded = it }) {
                     OutlinedTextField(
-                        value = assignedState, onValueChange = {}, readOnly = true,
+                        value = assignedToState, onValueChange = {}, readOnly = true,
                         label = { Text("Lead Responsible") },
                         leadingIcon = { Icon(Icons.Default.Person, null) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) },
@@ -313,7 +337,22 @@ fun ActivityDialog(
                     )
                     ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }) {
                         staffList.forEach { staff ->
-                            DropdownMenuItem(text = { Text(staff) }, onClick = { assignedState = staff; staffExpanded = false })
+                            DropdownMenuItem(text = { Text(staff) }, onClick = { assignedToState = staff; staffExpanded = false })
+                        }
+                    }
+                }
+
+                ExposedDropdownMenuBox(expanded = statusExpanded, onExpandedChange = { statusExpanded = it }) {
+                    OutlinedTextField(
+                        value = statusState, onValueChange = {}, readOnly = true,
+                        label = { Text("Action Status") },
+                        leadingIcon = { Icon(Icons.Default.Star, null) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) },
+                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }) {
+                        statusOptions.forEach { status ->
+                            DropdownMenuItem(text = { Text(status) }, onClick = { statusState = status; statusExpanded = false })
                         }
                     }
                 }
@@ -331,7 +370,7 @@ fun ActivityDialog(
 
                 Text("Timeline & Feedback", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = completionState, onValueChange = { completionState = it }, label = { Text("Progress (%)") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = completionRateState, onValueChange = { completionRateState = it }, label = { Text("Progress (%)") }, modifier = Modifier.weight(1f))
                     OutlinedTextField(value = targetDateState, onValueChange = { targetDateState = it }, label = { Text("Target Date") }, leadingIcon = { Icon(Icons.Default.DateRange, null) }, modifier = Modifier.weight(1f))
                 }
                 OutlinedTextField(
@@ -347,14 +386,15 @@ fun ActivityDialog(
                 onConfirm(
                     Activity(
                         actionNumber = activity?.actionNumber ?: "",
-                        assignedTo = assignedState,
+                        assignedTo = assignedToState,
                         description = descState,
                         channel = channelState,
                         subChannel = subChannelState,
                         category = categoryState,
                         subCategory = subCategoryState,
                         subCategory2 = subCategory2State,
-                        completionRate = if (completionState.endsWith("%")) completionState else "$completionState%",
+                        completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%",
+                        actionStatus = statusState,
                         targetDate = targetDateState,
                         actionResponse = actionResponseState
                     )
