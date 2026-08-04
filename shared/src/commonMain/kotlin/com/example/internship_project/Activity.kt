@@ -21,6 +21,17 @@ object FlexibleStringListSerializer : JsonTransformingSerializer<List<String>>(
 }
 
 @Serializable
+data class User(
+    @SerialName("staff_id")
+    val staffId: String,
+    @SerialName("assigned_to")
+    val name: String,
+    val role: String,
+    val email: String,
+    val password: String
+)
+
+@Serializable
 data class Activity(
     @SerialName("action_number")
     val actionNumber: String,

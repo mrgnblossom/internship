@@ -32,6 +32,7 @@ class ApiService {
     private val statusUrl = "http://localhost:3001/status"
     private val subTasksUrl = "http://localhost:3001/subtasks"
     private val channelsUrl = "http://localhost:3001/channels"
+    private val credentialsUrl = "http://localhost:3001/credentials"
 
     suspend fun getActivities(): List<Activity> {
         val response = try {
@@ -136,6 +137,27 @@ class ApiService {
                 }
                 element is JsonArray -> {
                     json.decodeFromJsonElement<List<SubTask>>(element)
+                }
+                else -> emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun getUsers(): List<User> {
+        val response = try { client.get(credentialsUrl) } catch (e: Exception) { return emptyList() }
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
+
+        return try {
+            val element = json.parseToJsonElement(bodyString)
+            when {
+                element is JsonObject && element.containsKey("credentials") -> {
+                    json.decodeFromJsonElement<List<User>>(element["credentials"]!!)
+                }
+                element is JsonArray -> {
+                    json.decodeFromJsonElement<List<User>>(element)
                 }
                 else -> emptyList()
             }
