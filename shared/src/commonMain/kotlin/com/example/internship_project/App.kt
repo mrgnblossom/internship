@@ -24,12 +24,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -107,8 +109,8 @@ fun App() {
             }
         }
 
-        LaunchedEffect(currentUser) {
-            if (currentUser != null) {
+        LaunchedEffect(currentUser, currentScreen) {
+            if (currentScreen != Screen.Login) {
                 refresh()
             }
         }
@@ -119,7 +121,7 @@ fun App() {
             val matchesStatus = selectedStatus == "All" || activity.actionStatus.equals(selectedStatus, ignoreCase = true)
             val matchesStaff = selectedStaff == "All" || activity.assignedTo.any { it.equals(selectedStaff, ignoreCase = true) }
             val matchesChannel = selectedChannel == "All" || activity.channel.equals(selectedChannel, ignoreCase = true)
-            val matchesMyActions = !showMyActionsOnly || activity.assignedTo.any { it.equals(currentUser?.name, ignoreCase = true) }
+            val matchesMyActions = !showMyActionsOnly || (currentUser != null && activity.assignedTo.any { it.equals(currentUser?.name, ignoreCase = true) })
             
             matchesSearch && matchesStatus && matchesStaff && matchesChannel && matchesMyActions
         }
@@ -129,6 +131,10 @@ fun App() {
                 users = userCredentials,
                 onLoginSuccess = { user ->
                     currentUser = user
+                    currentScreen = Screen.Dashboard
+                },
+                onProceedAsGuest = {
+                    currentUser = null
                     currentScreen = Screen.Dashboard
                 }
             )
@@ -143,8 +149,10 @@ fun App() {
                                     fontWeight = FontWeight.ExtraBold,
                                     style = MaterialTheme.typography.titleMedium
                                 )
-                                currentUser?.let {
-                                    Text("${it.name} • ${it.role}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                                if (currentUser != null) {
+                                    Text("${currentUser?.name} • ${currentUser?.role}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                                } else {
+                                    Text("Guest Session • Login for personal features", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                                 }
                             }
                         },
@@ -161,7 +169,7 @@ fun App() {
                                 showMyActionsOnly = false
                                 currentScreen = Screen.Login
                             }) {
-                                Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Logout")
+                                Icon(if (currentUser != null) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.AccountCircle, contentDescription = "Auth Action")
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
@@ -198,11 +206,16 @@ fun App() {
                                             selectedChannel = selectedChannel,
                                             onChannelSelect = { selectedChannel = it },
                                             showMyActionsOnly = showMyActionsOnly,
-                                            onMyActionsToggle = { showMyActionsOnly = it },
+                                            onMyActionsToggle = { 
+                                                if (currentUser != null) {
+                                                    showMyActionsOnly = it
+                                                }
+                                            },
                                             onAddAction = {
                                                 editingActivity = null
                                                 currentScreen = Screen.ActivityForm
-                                            }
+                                            },
+                                            isGuest = currentUser == null
                                         )
 
                                         // Main Content
@@ -354,7 +367,7 @@ fun App() {
 }
 
 @Composable
-fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit) {
+fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGuest: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -436,6 +449,15 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit) {
                 ) {
                     Text("SIGN IN", fontWeight = FontWeight.Bold)
                 }
+
+                Text(
+                    "Proceed without credentials",
+                    modifier = Modifier.clickable { onProceedAsGuest() }.padding(8.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.primary,
+                        textDecoration = TextDecoration.Underline
+                    )
+                )
             }
         }
     }
@@ -448,7 +470,8 @@ fun ChannelSidebar(
     onChannelSelect: (String) -> Unit,
     showMyActionsOnly: Boolean,
     onMyActionsToggle: (Boolean) -> Unit,
-    onAddAction: () -> Unit
+    onAddAction: () -> Unit,
+    isGuest: Boolean = false
 ) {
     Surface(
         modifier = Modifier.width(200.dp).fillMaxHeight(),
@@ -469,12 +492,12 @@ fun ChannelSidebar(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onMyActionsToggle(!showMyActionsOnly) },
+                    .clickable(enabled = !isGuest) { onMyActionsToggle(!showMyActionsOnly) },
                 color = if (showMyActionsOnly) MaterialTheme.colorScheme.primary else Color.Transparent,
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).graphicsLayer(alpha = if (isGuest) 0.5f else 1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -491,6 +514,14 @@ fun ChannelSidebar(
                         fontWeight = if (showMyActionsOnly) FontWeight.Bold else FontWeight.Normal
                     )
                 }
+            }
+            if (isGuest) {
+                Text(
+                    "Login to see your actions", 
+                    style = MaterialTheme.typography.labelSmall, 
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(start = 12.dp, top = 4.dp)
+                )
             }
 
             Spacer(Modifier.height(24.dp))
