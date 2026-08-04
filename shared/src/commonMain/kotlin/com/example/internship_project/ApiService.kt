@@ -30,6 +30,7 @@ class ApiService {
     private val baseUrl = "http://localhost:3001/activities"
     private val staffUrl = "http://localhost:3001/staff"
     private val statusUrl = "http://localhost:3001/status"
+    private val subTasksUrl = "http://localhost:3001/subtasks"
 
     suspend fun getActivities(): List<Activity> {
         val response = try {
@@ -102,10 +103,38 @@ class ApiService {
         }
     }
 
+    suspend fun getSubTasks(): List<SubTask> {
+        val response = try { client.get(subTasksUrl) } catch (e: Exception) { return emptyList() }
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
+
+        return try {
+            val element = json.parseToJsonElement(bodyString)
+            when {
+                element is JsonObject && element.containsKey("subtasks") -> {
+                    json.decodeFromJsonElement<List<SubTask>>(element["subtasks"]!!)
+                }
+                element is JsonArray -> {
+                    json.decodeFromJsonElement<List<SubTask>>(element)
+                }
+                else -> emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     suspend fun addActivity(activity: Activity) {
         client.post(baseUrl) {
             contentType(ContentType.Application.Json)
             setBody(activity)
+        }
+    }
+
+    suspend fun addSubTask(subTask: SubTask) {
+        client.post(subTasksUrl) {
+            contentType(ContentType.Application.Json)
+            setBody(subTask)
         }
     }
 
@@ -116,7 +145,18 @@ class ApiService {
         }
     }
 
+    suspend fun updateSubTask(subTask: SubTask) {
+        client.put("$subTasksUrl/${subTask.subtaskId}") {
+            contentType(ContentType.Application.Json)
+            setBody(subTask)
+        }
+    }
+
     suspend fun deleteActivity(id: String) {
         client.delete("$baseUrl/$id")
+    }
+
+    suspend fun deleteSubTask(id: String) {
+        client.delete("$subTasksUrl/$id")
     }
 }
