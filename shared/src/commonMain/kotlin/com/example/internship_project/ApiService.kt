@@ -1,0 +1,104 @@
+package com.example.internship_project
+
+import io.ktor.client.*
+import io.ktor.client.call.*
+import io.ktor.client.plugins.*
+import io.ktor.client.plugins.contentnegotiation.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.serialization.kotlinx.json.*
+import kotlinx.serialization.json.*
+
+class ApiService {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        useAlternativeNames = false
+        coerceInputValues = true
+        isLenient = true
+    }
+
+    private val client = HttpClient {
+        install(ContentNegotiation) {
+            json(json)
+        }
+        install(HttpTimeout) {
+            requestTimeoutMillis = 5000
+        }
+    }
+
+    private val baseUrl = "http://localhost:3001/activities"
+    private val staffUrl = "http://localhost:3001/staff"
+
+    suspend fun getActivities(): List<Activity> {
+        val response = try {
+            client.get(baseUrl)
+        } catch (e: Exception) {
+            throw Exception("Connection failed: Is Mockoon running on port 3001?")
+        }
+        
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty()) return emptyList()
+        
+        if (!response.status.isSuccess()) {
+            throw Exception("HTTP ${response.status.value}: ${response.status.description}")
+        }
+
+        return try {
+            val element = json.parseToJsonElement(bodyString)
+            when {
+                // Support both { "action": [...] } and raw [...]
+                element is JsonObject && element.containsKey("action") -> {
+                    json.decodeFromJsonElement<List<Activity>>(element["action"]!!)
+                }
+                element is JsonArray -> {
+                    json.decodeFromJsonElement<List<Activity>>(element)
+                }
+                element is JsonObject && element.containsKey("action_number") -> {
+                    listOf(json.decodeFromJsonElement<Activity>(element))
+                }
+                else -> emptyList()
+            }
+        } catch (e: Exception) {
+            throw Exception("Structure Error: ${e.message}\nReceived: $bodyString")
+        }
+    }
+
+    suspend fun getStaff(): List<String> {
+        val response = try { client.get(staffUrl) } catch (e: Exception) { return emptyList() }
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
+
+        return try {
+            val element = json.parseToJsonElement(bodyString)
+            if (element is JsonObject && element.containsKey("staff")) {
+                json.decodeFromJsonElement<List<String>>(element["staff"]!!)
+            } else if (element is JsonArray) {
+                json.decodeFromJsonElement<List<String>>(element)
+            } else {
+                emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun addActivity(activity: Activity) {
+        client.post(baseUrl) {
+            contentType(ContentType.Application.Json)
+            setBody(activity)
+        }
+    }
+
+    suspend fun updateActivity(activity: Activity) {
+        // Specifically targets the individual resource for updating
+        client.put("$baseUrl/${activity.actionNumber}") {
+            contentType(ContentType.Application.Json)
+            setBody(activity)
+        }
+    }
+
+    suspend fun deleteActivity(id: String) {
+        client.delete("$baseUrl/$id")
+    }
+}
