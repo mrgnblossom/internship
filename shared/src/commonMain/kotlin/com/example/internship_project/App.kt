@@ -123,33 +123,6 @@ fun App() {
                         titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 )
-            },
-            bottomBar = {
-                if (currentScreen == Screen.Dashboard) {
-                    BottomAppBar(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        actions = {
-                            Spacer(Modifier.weight(1f))
-                            Button(
-                                onClick = {
-                                    editingActivity = null
-                                    currentScreen = Screen.ActivityForm
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
-                                ),
-                                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("New Action", fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.weight(1f))
-                        }
-                    )
-                }
             }
         ) { padding ->
             Box(modifier = Modifier.padding(padding)) {
@@ -177,7 +150,11 @@ fun App() {
                                     ChannelSidebar(
                                         channels = listOf("All") + channelList,
                                         selectedChannel = selectedChannel,
-                                        onChannelSelect = { selectedChannel = it }
+                                        onChannelSelect = { selectedChannel = it },
+                                        onAddAction = {
+                                            editingActivity = null
+                                            currentScreen = Screen.ActivityForm
+                                        }
                                     )
 
                                     // Main Content
@@ -201,7 +178,7 @@ fun App() {
                                                 searchQuery = ""
                                                 selectedStatus = "All"
                                                 selectedStaff = "All"
-                                                selectedChannel = "All"
+                                                // Kept selectedChannel to maintain current view
                                             }
                                         )
 
@@ -330,7 +307,8 @@ fun App() {
 fun ChannelSidebar(
     channels: List<String>,
     selectedChannel: String,
-    onChannelSelect: (String) -> Unit
+    onChannelSelect: (String) -> Unit,
+    onAddAction: () -> Unit
 ) {
     Surface(
         modifier = Modifier.width(200.dp).fillMaxHeight(),
@@ -338,33 +316,55 @@ fun ChannelSidebar(
         tonalElevation = 2.dp
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(16.dp).fillMaxHeight()
         ) {
             Text(
                 text = "CHANNELS",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 16.dp)
             )
-            channels.forEach { channel ->
-                val isSelected = selectedChannel == channel
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onChannelSelect(channel) },
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = channel,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                    )
+            
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                channels.forEach { channel ->
+                    val isSelected = selectedChannel == channel
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onChannelSelect(channel) },
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = channel,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
                 }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Button(
+                onClick = onAddAction,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                contentPadding = PaddingValues(vertical = 12.dp),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("New Action", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
         }
     }
