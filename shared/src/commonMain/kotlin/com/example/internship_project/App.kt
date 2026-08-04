@@ -42,10 +42,28 @@ enum class Screen {
     ActivityForm
 }
 
+private val MutedBlue = Color(0xFF5F7D95)
+private val DarkBlueGray = Color(0xFF2C3E50)
+private val SoftGray = Color(0xFFF5F7F9)
+private val BorderGray = Color(0xFFE0E6E9)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun App() {
-    MaterialTheme {
+    val lightColorScheme = lightColorScheme(
+        primary = MutedBlue,
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFE3E8EE),
+        onPrimaryContainer = DarkBlueGray,
+        secondary = MutedBlue,
+        background = SoftGray,
+        surface = Color.White,
+        surfaceVariant = Color(0xFFF8F9FA),
+        onSurface = DarkBlueGray,
+        outline = BorderGray
+    )
+
+    MaterialTheme(colorScheme = lightColorScheme) {
         val apiService = remember { ApiService() }
         val scope = rememberCoroutineScope()
         var activities by remember { mutableStateOf<List<Activity>>(emptyList()) }
@@ -140,6 +158,7 @@ fun App() {
             )
         } else {
             Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
                 topBar = {
                     TopAppBar(
                         title = { 
@@ -173,126 +192,108 @@ fun App() {
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                            actionIconContentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        modifier = Modifier.graphicsLayer(shadowElevation = 4f)
                     )
                 }
             ) { padding ->
                 Box(modifier = Modifier.padding(padding)) {
                     when (currentScreen) {
                         Screen.Dashboard -> {
-                            Surface(
-                                modifier = Modifier.fillMaxSize(),
-                                color = MaterialTheme.colorScheme.surface
-                            ) {
-                                if (isLoading && activities.isEmpty()) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator()
-                                    }
-                                } else if (errorMessage != null) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
-                                            Text(text = errorMessage!!, color = MaterialTheme.colorScheme.error)
-                                            Spacer(Modifier.height(16.dp))
-                                            Button(onClick = { refresh() }) { Text("Retry") }
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                // Sidebar
+                                ChannelSidebar(
+                                    channels = listOf("All") + channelList,
+                                    selectedChannel = selectedChannel,
+                                    onChannelSelect = { selectedChannel = it },
+                                    showMyActionsOnly = showMyActionsOnly,
+                                    onMyActionsToggle = { 
+                                        if (currentUser != null) {
+                                            showMyActionsOnly = it
                                         }
-                                    }
-                                } else {
-                                    Row(modifier = Modifier.fillMaxSize()) {
-                                        // Sidebar
-                                        ChannelSidebar(
-                                            channels = listOf("All") + channelList,
-                                            selectedChannel = selectedChannel,
-                                            onChannelSelect = { selectedChannel = it },
-                                            showMyActionsOnly = showMyActionsOnly,
-                                            onMyActionsToggle = { 
-                                                if (currentUser != null) {
-                                                    showMyActionsOnly = it
-                                                }
-                                            },
-                                            onAddAction = {
-                                                editingActivity = null
-                                                currentScreen = Screen.ActivityForm
-                                            },
-                                            isGuest = currentUser == null
-                                        )
+                                    },
+                                    onAddAction = {
+                                        editingActivity = null
+                                        currentScreen = Screen.ActivityForm
+                                    },
+                                    isGuest = currentUser == null
+                                )
 
-                                        // Main Content
-                                        Column(modifier = Modifier.fillMaxSize()) {
-                                            if (activities.isNotEmpty()) {
-                                                ActivityDashboard(filteredActivities, statusList)
-                                            }
+                                // Main Content
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    ActivityDashboard(filteredActivities, statusList)
 
-                                            FilterBar(
-                                                searchQuery = searchQuery,
-                                                onSearchChange = { searchQuery = it },
-                                                selectedStatus = selectedStatus,
-                                                onStatusChange = { selectedStatus = it },
-                                                selectedStaff = selectedStaff,
-                                                onStaffChange = { selectedStaff = it },
-                                                statusOptions = listOf("All") + statusList.ifEmpty { listOf("assigned", "in progress", "finished") },
-                                                staffOptions = listOf("All") + staffList,
-                                                onReset = {
-                                                    searchQuery = ""
-                                                    selectedStatus = "All"
-                                                    selectedStaff = "All"
-                                                    showMyActionsOnly = false
-                                                }
-                                            )
+                                    FilterBar(
+                                        searchQuery = searchQuery,
+                                        onSearchChange = { searchQuery = it },
+                                        selectedStatus = selectedStatus,
+                                        onStatusChange = { selectedStatus = it },
+                                        selectedStaff = selectedStaff,
+                                        onStaffChange = { selectedStaff = it },
+                                        statusOptions = listOf("All") + statusList.ifEmpty { listOf("assigned", "in progress", "finished") },
+                                        staffOptions = listOf("All") + staffList,
+                                        onReset = {
+                                            searchQuery = ""
+                                            selectedStatus = "All"
+                                            selectedStaff = "All"
+                                            showMyActionsOnly = false
+                                        }
+                                    )
 
-                                            if (filteredActivities.isEmpty()) {
-                                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                                    Text(
-                                                        text = if (activities.isEmpty()) "No actions found." else "No matches found for filters.",
-                                                        style = MaterialTheme.typography.bodyLarge)
-                                                }
-                                            } else {
-                                                LazyColumn(
-                                                    modifier = Modifier.weight(1f),
-                                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                                ) {
-                                                    items(filteredActivities) { activity ->
-                                                        ActivityItem(
-                                                            activity = activity,
-                                                            onEdit = {
-                                                                editingActivity = it
-                                                                currentScreen = Screen.ActivityForm
-                                                            },
-                                                            onDelete = {
-                                                                scope.launch {
-                                                                    try {
-                                                                        apiService.deleteActivity(activity.actionNumber)
-                                                                        refresh()
-                                                                    } catch (_: Exception) {
-                                                                        refresh()
-                                                                    }
-                                                                }
-                                                            },
-                                                            onAddSubTask = { id ->
-                                                                parentActionId = id
-                                                                editingSubTask = null
-                                                                showSubTaskDialog = true
-                                                            },
-                                                            onEditSubTask = { subTask ->
-                                                                editingSubTask = subTask
-                                                                parentActionId = subTask.actionId
-                                                                showSubTaskDialog = true
-                                                            },
-                                                            onDeleteSubTask = { id ->
-                                                                scope.launch {
-                                                                    try {
-                                                                        apiService.deleteSubTask(id)
-                                                                        refresh()
-                                                                    } catch (_: Exception) {
-                                                                        refresh()
-                                                                    }
-                                                                }
+                                    if (filteredActivities.isEmpty()) {
+                                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = if (activities.isEmpty()) "No actions found." else "No matches found for filters.",
+                                                style = MaterialTheme.typography.bodyLarge)
+                                        }
+                                    } else {
+                                        LazyColumn(
+                                            modifier = Modifier.weight(1f),
+                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            items(filteredActivities) { activity ->
+                                                ActivityItem(
+                                                    activity = activity,
+                                                    onEdit = {
+                                                        editingActivity = it
+                                                        currentScreen = Screen.ActivityForm
+                                                    },
+                                                    onDelete = {
+                                                        scope.launch {
+                                                            try {
+                                                                apiService.deleteActivity(activity.actionNumber)
+                                                                refresh()
+                                                            } catch (_: Exception) {
+                                                                refresh()
                                                             }
-                                                        )
+                                                        }
+                                                    },
+                                                    onAddSubTask = { id ->
+                                                        parentActionId = id
+                                                        editingSubTask = null
+                                                        showSubTaskDialog = true
+                                                    },
+                                                    onEditSubTask = { subTask ->
+                                                        editingSubTask = subTask
+                                                        parentActionId = subTask.actionId
+                                                        showSubTaskDialog = true
+                                                    },
+                                                    onDeleteSubTask = { id ->
+                                                        scope.launch {
+                                                            try {
+                                                                apiService.deleteSubTask(id)
+                                                                refresh()
+                                                            } catch (_: Exception) {
+                                                                refresh()
+                                                            }
+                                                        }
                                                     }
-                                                }
+                                                )
                                             }
                                         }
                                     }
@@ -332,7 +333,7 @@ fun App() {
                             )
                         }
                         Screen.Login -> {
-                            // Already handled by top level if
+                            // Handled at top level
                         }
                     }
                 }
@@ -373,11 +374,12 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
     var passwordVisible by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
         Card(
             modifier = Modifier.width(400.dp).padding(16.dp),
-            shape = RoundedCornerShape(16.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            shape = RoundedCornerShape(12.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
         ) {
             Column(
                 modifier = Modifier.padding(32.dp),
@@ -388,20 +390,21 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
                     Icons.Default.Lock, 
                     contentDescription = null, 
                     modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MutedBlue
                 )
                 
                 Text(
                     "Internal Action Dashboard",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    color = DarkBlueGray
                 )
                 
                 Text(
                     "Please sign in to continue",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = Color.Gray
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -412,7 +415,8 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
                     label = { Text("Email Address") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    leadingIcon = { Icon(Icons.Default.Email, null) }
+                    leadingIcon = { Icon(Icons.Default.Email, null, tint = MutedBlue) },
+                    shape = RoundedCornerShape(8.dp)
                 )
 
                 OutlinedTextField(
@@ -423,12 +427,13 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
                     singleLine = true,
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    leadingIcon = { Icon(Icons.Default.Info, null) },
+                    leadingIcon = { Icon(Icons.Default.Info, null, tint = MutedBlue) },
                     trailingIcon = {
                         IconButton(onClick = { passwordVisible = !passwordVisible }) {
                             Icon(if (passwordVisible) Icons.Default.Info else Icons.Default.Lock, null)
                         }
-                    }
+                    },
+                    shape = RoundedCornerShape(8.dp)
                 )
 
                 if (error != null) {
@@ -445,7 +450,8 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MutedBlue)
                 ) {
                     Text("SIGN IN", fontWeight = FontWeight.Bold)
                 }
@@ -454,7 +460,7 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
                     "Proceed without credentials",
                     modifier = Modifier.clickable { onProceedAsGuest() }.padding(8.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MutedBlue,
                         textDecoration = TextDecoration.Underline
                     )
                 )
@@ -474,9 +480,9 @@ fun ChannelSidebar(
     isGuest: Boolean = false
 ) {
     Surface(
-        modifier = Modifier.width(200.dp).fillMaxHeight(),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        tonalElevation = 2.dp
+        modifier = Modifier.width(240.dp).fillMaxHeight(),
+        color = Color.White,
+        tonalElevation = 1.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp).fillMaxHeight()
@@ -484,34 +490,34 @@ fun ChannelSidebar(
             Text(
                 text = "PERSONAL",
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                color = Color.Gray,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 12.dp)
             )
 
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = !isGuest) { onMyActionsToggle(!showMyActionsOnly) },
-                color = if (showMyActionsOnly) MaterialTheme.colorScheme.primary else Color.Transparent,
+                color = if (showMyActionsOnly) MutedBlue else Color.Transparent,
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).graphicsLayer(alpha = if (isGuest) 0.5f else 1f),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp).graphicsLayer(alpha = if (isGuest) 0.5f else 1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         Icons.Default.Person, 
                         null, 
-                        tint = if (showMyActionsOnly) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (showMyActionsOnly) Color.White else MutedBlue,
+                        modifier = Modifier.size(20.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = "My Actions",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (showMyActionsOnly) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = if (showMyActionsOnly) FontWeight.Bold else FontWeight.Normal
+                        color = if (showMyActionsOnly) Color.White else DarkBlueGray,
+                        fontWeight = if (showMyActionsOnly) FontWeight.Bold else FontWeight.Medium
                     )
                 }
             }
@@ -519,24 +525,24 @@ fun ChannelSidebar(
                 Text(
                     "Login to see your actions", 
                     style = MaterialTheme.typography.labelSmall, 
-                    color = MaterialTheme.colorScheme.outline,
+                    color = Color.Gray,
                     modifier = Modifier.padding(start = 12.dp, top = 4.dp)
                 )
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(32.dp))
 
             Text(
                 text = "CHANNELS",
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                color = Color.Gray,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 12.dp)
             )
             
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 channels.forEach { channel ->
                     val isSelected = selectedChannel == channel && !showMyActionsOnly
@@ -547,15 +553,15 @@ fun ChannelSidebar(
                                 onChannelSelect(channel)
                                 onMyActionsToggle(false)
                             },
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        color = if (isSelected) MutedBlue else Color.Transparent,
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
                             text = channel,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                            color = if (isSelected) Color.White else DarkBlueGray,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }
@@ -566,12 +572,10 @@ fun ChannelSidebar(
             Button(
                 onClick = onAddAction,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ),
-                contentPadding = PaddingValues(vertical = 12.dp),
-                shape = RoundedCornerShape(8.dp)
+                colors = ButtonDefaults.buttonColors(containerColor = MutedBlue),
+                contentPadding = PaddingValues(vertical = 14.dp),
+                shape = RoundedCornerShape(10.dp),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
@@ -594,26 +598,31 @@ fun FilterBar(
     onReset: () -> Unit
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-        modifier = Modifier.fillMaxWidth()
+        color = Color.White,
+        modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 1f)
     ) {
         Row(
             modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
                 modifier = Modifier.weight(1.5f),
-                placeholder = { Text("Search...", fontSize = 12.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(16.dp)) },
+                placeholder = { Text("Search actions...", fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(18.dp), tint = MutedBlue) },
                 singleLine = true,
-                shape = RoundedCornerShape(8.dp),
-                textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
-                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.Transparent)
+                shape = RoundedCornerShape(10.dp),
+                textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = SoftGray,
+                    focusedContainerColor = Color.White,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedBorderColor = MutedBlue
+                )
             )
 
             FilterDropdown(
@@ -632,8 +641,8 @@ fun FilterBar(
                 modifier = Modifier.weight(1f)
             )
 
-            IconButton(onClick = onReset, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Refresh, "Reset", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            IconButton(onClick = onReset, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.Refresh, "Reset", tint = MutedBlue, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -659,20 +668,25 @@ fun FilterDropdown(
             value = selected,
             onValueChange = {},
             readOnly = true,
-            label = { Text(label, fontSize = 9.sp) },
+            label = { Text(label, fontSize = 10.sp, color = MutedBlue) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-            textStyle = LocalTextStyle.current.copy(fontSize = 11.sp),
-            shape = RoundedCornerShape(8.dp),
-            singleLine = true
+            textStyle = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+            shape = RoundedCornerShape(10.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = SoftGray,
+                unfocusedBorderColor = Color.Transparent,
+                focusedBorderColor = MutedBlue
+            )
         )
         ExposedDropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(Color.White)
         ) {
             options.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(option, fontSize = 12.sp) },
+                    text = { Text(option, fontSize = 13.sp) },
                     onClick = {
                         onSelect(option)
                         expanded = false
@@ -688,12 +702,11 @@ fun ActivityDashboard(activities: List<Activity>, statusList: List<String>) {
     val total = activities.size
     
     Surface(
-        tonalElevation = 8.dp,
-        shadowElevation = 4.dp,
-        modifier = Modifier.fillMaxWidth()
+        color = Color.White,
+        modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 2f)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -713,36 +726,37 @@ fun ActivityDashboard(activities: List<Activity>, statusList: List<String>) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                     Text(
                         text = "$percentage%",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.ExtraBold,
                         color = getStatusColor(status)
                     )
                     Text(
                         text = status.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Gray
                     )
                     if (avgCompletion != null) {
                         Text(
                             text = "($avgCompletion% avg)",
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.outline
+                            fontSize = 11.sp,
+                            color = Color.LightGray
                         )
                     }
                 }
             }
             
-            VerticalDivider(modifier = Modifier.height(30.dp).padding(horizontal = 8.dp))
+            VerticalDivider(modifier = Modifier.height(40.dp).padding(horizontal = 16.dp), color = BorderGray)
 
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(0.7f)) {
                 Text(
                     text = total.toString(),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = DarkBlueGray
                 )
-                Text(text = "TOTAL", style = MaterialTheme.typography.labelSmall)
+                Text(text = "TOTAL", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.Gray)
             }
         }
     }
@@ -766,17 +780,13 @@ fun ActivityItem(
             .fillMaxWidth()
             .clickable { isExpanded = !isExpanded },
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isExpanded) 
-                MaterialTheme.colorScheme.surfaceVariant 
-            else 
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        )
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
         Row(modifier = Modifier.height(IntrinsicSize.Max)) {
-            Box(modifier = Modifier.fillMaxHeight().width(5.dp).background(statusColor))
+            Box(modifier = Modifier.fillMaxHeight().width(6.dp).background(statusColor))
 
-            Column(modifier = Modifier.padding(10.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -784,12 +794,10 @@ fun ActivityItem(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(width = 10.dp, height = 4.dp).clip(CircleShape).background(statusColor))
-                            Spacer(Modifier.width(6.dp))
                             Text(
                                 text = activity.actionNumber,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MutedBlue,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -797,7 +805,8 @@ fun ActivityItem(
                             text = activity.description,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            lineHeight = 18.sp,
+                            color = DarkBlueGray,
+                            lineHeight = 22.sp,
                             maxLines = if (isExpanded) Int.MAX_VALUE else 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -806,29 +815,30 @@ fun ActivityItem(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (activity.subTasks.isNotEmpty()) {
                             Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
+                                color = SoftGray,
                                 shape = CircleShape,
                                 modifier = Modifier.padding(end = 8.dp)
                             ) {
                                 Text(
                                     text = activity.subTasks.size.toString(),
                                     style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = MutedBlue
                                 )
                             }
                         }
-                        IconButton(onClick = { onEdit(activity) }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Default.Edit, "Edit Action", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        IconButton(onClick = { onEdit(activity) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.Edit, "Edit", tint = MutedBlue, modifier = Modifier.size(20.dp))
                         }
-                        IconButton(onClick = { onDelete(activity) }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Default.Delete, "Delete Action", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        IconButton(onClick = { onDelete(activity) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.Delete, "Delete", tint = Color(0xFFE74C3C), modifier = Modifier.size(20.dp))
                         }
                         Icon(
                             imageVector = Icons.Default.ArrowDropDown,
                             contentDescription = null,
-                            modifier = Modifier.rotate(rotationState).size(22.dp)
+                            modifier = Modifier.rotate(rotationState).size(24.dp),
+                            tint = Color.Gray
                         )
                     }
                 }
@@ -840,14 +850,14 @@ fun ActivityItem(
                             LinearProgressIndicator(
                                 progress = { (rateInt / 100f).coerceIn(0f, 1f) },
                                 modifier = Modifier.weight(1f).height(6.dp).clip(CircleShape),
-                                color = if (rateInt >= 100) Color(0xFF43A047) else MaterialTheme.colorScheme.primary,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                color = if (rateInt >= 100) Color(0xFF27AE60) else MutedBlue,
+                                trackColor = SoftGray
                             )
-                            Spacer(Modifier.width(8.dp))
-                            Text(text = activity.completionRate, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold)
+                            Spacer(Modifier.width(12.dp))
+                            Text(text = activity.completionRate, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
                         }
 
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(16.dp))
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             InfoLabel(Icons.Default.Star, "Status: ${activity.actionStatus.uppercase()}", statusColor)
@@ -857,7 +867,7 @@ fun ActivityItem(
                             InfoLabel(Icons.Default.DateRange, "Target Date: ${activity.targetDate}")
                         }
 
-                        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                        HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -866,12 +876,13 @@ fun ActivityItem(
                             Text(
                                 text = "SUB-TASKS",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = Color.Gray,
                                 fontWeight = FontWeight.Bold
                             )
-                            TextButton(onClick = { onAddSubTask(activity.actionNumber) }) {
+                            TextButton(onClick = { onAddSubTask(activity.actionNumber) }, colors = ButtonDefaults.textButtonColors(contentColor = MutedBlue)) {
                                 Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
-                                Text("Add", fontSize = 12.sp)
+                                Spacer(Modifier.width(4.dp))
+                                Text("Add New", fontSize = 12.sp)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -881,13 +892,12 @@ fun ActivityItem(
                                 onEdit = { onEditSubTask(subTask) },
                                 onDelete = { onDeleteSubTask(subTask.subtaskId) }
                             )
-                            Spacer(Modifier.height(8.dp))
                         }
 
                         if (activity.actionResponse.isNotEmpty()) {
-                            HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                            Text(text = "ACTION RESPONSE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                            Text(text = activity.actionResponse, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                            HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
+                            Text(text = "ACTION RESPONSE", style = MaterialTheme.typography.labelLarge, color = Color.Gray, fontWeight = FontWeight.Bold)
+                            Text(text = activity.actionResponse, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp), color = Color(0xFF34495E))
                         }
                     }
                 }
@@ -906,33 +916,34 @@ fun SubTaskItem(
     val statusColor = getStatusColor(subTask.status)
     
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { showExplanation = !showExplanation },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { showExplanation = !showExplanation },
+        colors = CardDefaults.cardColors(containerColor = SoftGray),
         shape = RoundedCornerShape(8.dp)
     ) {
-        Column(modifier = Modifier.padding(8.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(statusColor))
-                Spacer(Modifier.width(8.dp))
+                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(statusColor))
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = subTask.taskName,
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = DarkBlueGray
                     )
                     Text(
                         text = "Lead: ${subTask.assignedTo}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline
+                        color = Color.Gray
                     )
                 }
                 
                 Row {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Edit, "Edit Subtask", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Edit, null, tint = MutedBlue, modifier = Modifier.size(16.dp))
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Delete, "Delete Subtask", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                    IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Delete, null, tint = Color(0xFFE74C3C), modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -940,13 +951,14 @@ fun SubTaskItem(
                 Text(
                     text = subTask.explanation,
                     style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(top = 4.dp, start = 16.dp),
-                    lineHeight = 14.sp
+                    modifier = Modifier.padding(top = 8.dp, start = 22.dp),
+                    lineHeight = 16.sp,
+                    color = Color(0xFF34495E)
                 )
                 Text(
                     text = "STATUS: ${subTask.status.uppercase()}",
                     style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(top = 4.dp, start = 16.dp),
+                    modifier = Modifier.padding(top = 4.dp, start = 22.dp),
                     color = statusColor,
                     fontWeight = FontWeight.Bold
                 )
@@ -957,19 +969,19 @@ fun SubTaskItem(
 
 fun getStatusColor(status: String): Color {
     return when (status.lowercase()) {
-        "finished" -> Color(0xFF43A047)
-        "in progress" -> Color(0xFF1976D2)
-        "assigned" -> Color(0xFFFFA000)
-        else -> Color.Gray
+        "finished" -> Color(0xFF27AE60)
+        "in progress" -> Color(0xFF2980B9)
+        "assigned" -> Color(0xFFF39C12)
+        else -> Color(0xFFBDC3C7)
     }
 }
 
 @Composable
-fun InfoLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color = MaterialTheme.colorScheme.outline) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, modifier = Modifier.size(12.dp), tint = color)
-        Spacer(Modifier.width(8.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+fun InfoLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color = Color.Gray) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 1.dp)) {
+        Icon(icon, null, modifier = Modifier.size(14.dp), tint = MutedBlue.copy(alpha = 0.8f))
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = if (color == Color.Gray) Color(0xFF34495E) else color, fontWeight = if (color != Color.Gray) FontWeight.Bold else FontWeight.Normal)
     }
 }
 
@@ -1006,8 +1018,17 @@ fun ActivityFormScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp)
+            .background(Color.White, RoundedCornerShape(12.dp))
+            .graphicsLayer(shadowElevation = 2f)
+            .padding(16.dp)
     ) {
-        TabRow(selectedTabIndex = selectedTabIndex, modifier = Modifier.padding(bottom = 16.dp)) {
+        TabRow(
+            selectedTabIndex = selectedTabIndex, 
+            modifier = Modifier.padding(bottom = 24.dp),
+            containerColor = Color.White,
+            contentColor = MutedBlue,
+            divider = { HorizontalDivider(color = BorderGray) }
+        ) {
             tabs.forEachIndexed { index, title ->
                 Tab(
                     selected = selectedTabIndex == index,
@@ -1021,18 +1042,18 @@ fun ActivityFormScreen(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             if (selectedTabIndex == 0) {
-                // Action Information Section
-                Text("Information Overview", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("Information Overview", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
                 
                 OutlinedTextField(
                     value = targetDateState,
                     onValueChange = { targetDateState = it },
                     label = { Text("Target Date") },
-                    leadingIcon = { Icon(Icons.Default.DateRange, null) },
-                    modifier = Modifier.fillMaxWidth()
+                    leadingIcon = { Icon(Icons.Default.DateRange, null, tint = MutedBlue) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)
                 )
 
                 OutlinedTextField(
@@ -1040,12 +1061,12 @@ fun ActivityFormScreen(
                     onValueChange = { descState = it },
                     label = { Text("Task Description") },
                     modifier = Modifier.fillMaxWidth(),
-                    leadingIcon = { Icon(Icons.Default.Info, null) },
-                    minLines = 3
+                    leadingIcon = { Icon(Icons.Default.Info, null, tint = MutedBlue) },
+                    minLines = 5,
+                    shape = RoundedCornerShape(8.dp)
                 )
             } else {
-                // Action Details Section
-                Text("Core Details", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("Core Details", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
                 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     ExposedDropdownMenuBox(
@@ -1056,17 +1077,18 @@ fun ActivityFormScreen(
                         OutlinedTextField(
                             value = assignedToState.joinToString(", "), onValueChange = {}, readOnly = true,
                             label = { Text("Leads Responsible") },
-                            leadingIcon = { Icon(Icons.Default.Person, null) },
+                            leadingIcon = { Icon(Icons.Default.Person, null, tint = MutedBlue) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) },
-                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp)
                         )
-                        ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }) {
+                        ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }, modifier = Modifier.background(Color.White)) {
                             staffList.forEach { staff ->
                                 val isSelected = assignedToState.contains(staff)
                                 DropdownMenuItem(
                                     text = { 
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Checkbox(checked = isSelected, onCheckedChange = null)
+                                            Checkbox(checked = isSelected, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = MutedBlue))
                                             Spacer(Modifier.width(8.dp))
                                             Text(staff) 
                                         }
@@ -1091,11 +1113,12 @@ fun ActivityFormScreen(
                         OutlinedTextField(
                             value = statusState, onValueChange = {}, readOnly = true,
                             label = { Text("Action Status") },
-                            leadingIcon = { Icon(Icons.Default.Star, null) },
+                            leadingIcon = { Icon(Icons.Default.Star, null, tint = MutedBlue) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) },
-                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp)
                         )
-                        ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }) {
+                        ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }, modifier = Modifier.background(Color.White)) {
                             val displayStatuses = statusList.ifEmpty { listOf("assigned", "in progress", "finished") }
                             displayStatuses.forEach { status ->
                                 DropdownMenuItem(
@@ -1106,7 +1129,7 @@ fun ActivityFormScreen(
                                         if (status.equals("finished", ignoreCase = true)) {
                                             completionRateState = "100%"
                                         } else if (status.equals("assigned", ignoreCase = true)) {
-                                            completionRateState = "0%"
+                                            if (completionRateState == "100%") completionRateState = "0%"
                                         }
                                     }
                                 )
@@ -1115,7 +1138,7 @@ fun ActivityFormScreen(
                     }
                 }
 
-                Text("Channel & Categorization", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("Channel & Categorization", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
                 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     ExposedDropdownMenuBox(
@@ -1127,34 +1150,36 @@ fun ActivityFormScreen(
                             value = channelState, onValueChange = {}, readOnly = true,
                             label = { Text("Channel") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = channelExpanded) },
-                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp)
                         )
-                        ExposedDropdownMenu(expanded = channelExpanded, onDismissRequest = { channelExpanded = false }) {
+                        ExposedDropdownMenu(expanded = channelExpanded, onDismissRequest = { channelExpanded = false }, modifier = Modifier.background(Color.White)) {
                             channelList.forEach { channel ->
                                 DropdownMenuItem(text = { Text(channel) }, onClick = { channelState = channel; channelExpanded = false })
                             }
                         }
                     }
-                    OutlinedTextField(value = subChannelState, onValueChange = { subChannelState = it }, label = { Text("Sub-Channel") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = subChannelState, onValueChange = { subChannelState = it }, label = { Text("Sub-Channel") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp))
                 }
 
-                OutlinedTextField(value = categoryState, onValueChange = { categoryState = it }, label = { Text("Category") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = categoryState, onValueChange = { categoryState = it }, label = { Text("Category") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
                 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedTextField(value = subCategoryState, onValueChange = { subCategoryState = it }, label = { Text("Sub-Category") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = subCategory2State, onValueChange = { subCategory2State = it }, label = { Text("Sub-Category 2") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = subCategoryState, onValueChange = { subCategoryState = it }, label = { Text("Sub-Category") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp))
+                    OutlinedTextField(value = subCategory2State, onValueChange = { subCategory2State = it }, label = { Text("Sub-Category 2") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp))
                 }
 
-                Text("Progress & Feedback", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("Progress & Feedback", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
                 
-                OutlinedTextField(value = completionRateState, onValueChange = { completionRateState = it }, label = { Text("Progress (%)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = completionRateState, onValueChange = { completionRateState = it }, label = { Text("Progress (%)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
 
                 OutlinedTextField(
                     value = actionResponseState,
                     onValueChange = { actionResponseState = it },
                     label = { Text("Action Response Detail") },
                     modifier = Modifier.fillMaxWidth(),
-                    minLines = 3
+                    minLines = 4,
+                    shape = RoundedCornerShape(8.dp)
                 )
             }
             
@@ -1162,7 +1187,7 @@ fun ActivityFormScreen(
         }
 
         Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onBack) { Text("Cancel") }
+            TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
             Button(
                 enabled = assignedToState.isNotEmpty(),
@@ -1184,7 +1209,10 @@ fun ActivityFormScreen(
                             subTasks = activity?.subTasks ?: emptyList()
                         )
                     )
-                }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = MutedBlue),
+                shape = RoundedCornerShape(8.dp),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
             ) {
                 Text("Save Action Profile", fontWeight = FontWeight.Bold)
             }
@@ -1212,43 +1240,50 @@ fun SubTaskDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (subTask == null) "Create New Sub-Task" else "Edit Sub-Task", fontWeight = FontWeight.Bold) },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.widthIn(max = 500.dp).padding(16.dp),
+        title = { Text(if (subTask == null) "Create New Sub-Task" else "Edit Sub-Task", fontWeight = FontWeight.Bold, color = DarkBlueGray) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("For Action: $actionId", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Parent Action: $actionId", style = MaterialTheme.typography.labelMedium, color = MutedBlue, fontWeight = FontWeight.Bold)
                 
                 OutlinedTextField(
                     value = taskName,
                     onValueChange = { taskName = it },
                     label = { Text("Sub-Task Name") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)
                 )
 
-                ExposedDropdownMenuBox(expanded = staffExpanded, onExpandedChange = { staffExpanded = it }) {
-                    OutlinedTextField(
-                        value = assignedTo, onValueChange = {}, readOnly = true,
-                        label = { Text("Assign To") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) },
-                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }) {
-                        staffList.forEach { staff ->
-                            DropdownMenuItem(text = { Text(staff) }, onClick = { assignedTo = staff; staffExpanded = false })
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ExposedDropdownMenuBox(expanded = staffExpanded, onExpandedChange = { staffExpanded = it }, modifier = Modifier.weight(1f)) {
+                        OutlinedTextField(
+                            value = assignedTo, onValueChange = {}, readOnly = true,
+                            label = { Text("Assign To") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) },
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }, modifier = Modifier.background(Color.White)) {
+                            staffList.forEach { staff ->
+                                DropdownMenuItem(text = { Text(staff) }, onClick = { assignedTo = staff; staffExpanded = false })
+                            }
                         }
                     }
-                }
 
-                ExposedDropdownMenuBox(expanded = statusExpanded, onExpandedChange = { statusExpanded = it }) {
-                    OutlinedTextField(
-                        value = status, onValueChange = {}, readOnly = true,
-                        label = { Text("Status") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) },
-                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }) {
-                        val displayStatuses = statusList.ifEmpty { listOf("assigned", "in progress", "finished") }
-                        displayStatuses.forEach { s ->
-                            DropdownMenuItem(text = { Text(s) }, onClick = { status = s; statusExpanded = false })
+                    ExposedDropdownMenuBox(expanded = statusExpanded, onExpandedChange = { statusExpanded = it }, modifier = Modifier.weight(1f)) {
+                        OutlinedTextField(
+                            value = status, onValueChange = {}, readOnly = true,
+                            label = { Text("Status") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) },
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }, modifier = Modifier.background(Color.White)) {
+                            val displayStatuses = statusList.ifEmpty { listOf("assigned", "in progress", "finished") }
+                            displayStatuses.forEach { s ->
+                                DropdownMenuItem(text = { Text(s) }, onClick = { status = s; statusExpanded = false })
+                            }
                         }
                     }
                 }
@@ -1258,26 +1293,33 @@ fun SubTaskDialog(
                     onValueChange = { explanation = it },
                     label = { Text("Explanation / Instructions") },
                     modifier = Modifier.fillMaxWidth(),
-                    minLines = 3
+                    minLines = 4,
+                    shape = RoundedCornerShape(8.dp)
                 )
             }
         },
         confirmButton = {
-            Button(onClick = {
-                onConfirm(
-                    SubTask(
-                        subtaskId = subTask?.subtaskId ?: "SUB-${actionId.substringAfter("ACT-")}-${(10..99).random()}",
-                        actionId = actionId,
-                        assignedTo = assignedTo,
-                        taskName = taskName,
-                        explanation = explanation,
-                        status = status
+            Button(
+                onClick = {
+                    onConfirm(
+                        SubTask(
+                            subtaskId = subTask?.subtaskId ?: "SUB-${actionId.substringAfter("ACT-")}-${(10..99).random()}",
+                            actionId = actionId,
+                            assignedTo = assignedTo,
+                            taskName = taskName,
+                            explanation = explanation,
+                            status = status
+                        )
                     )
-                )
-            }) {
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = MutedBlue),
+                shape = RoundedCornerShape(8.dp)
+            ) {
                 Text(if (subTask == null) "Create Sub-Task" else "Save Changes")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") } },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(12.dp)
     )
 }
