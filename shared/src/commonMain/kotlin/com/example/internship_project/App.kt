@@ -54,6 +54,7 @@ fun App() {
         var searchQuery by remember { mutableStateOf("") }
         var selectedStatus by remember { mutableStateOf("All") }
         var selectedStaff by remember { mutableStateOf("All") }
+        var selectedChannel by remember { mutableStateOf("All") }
         
         // SubTask States
         var showSubTaskDialog by remember { mutableStateOf(false) }
@@ -96,8 +97,9 @@ fun App() {
                               activity.actionNumber.contains(searchQuery, ignoreCase = true)
             val matchesStatus = selectedStatus == "All" || activity.actionStatus.equals(selectedStatus, ignoreCase = true)
             val matchesStaff = selectedStaff == "All" || activity.assignedTo.equals(selectedStaff, ignoreCase = true)
+            val matchesChannel = selectedChannel == "All" || activity.channel.equals(selectedChannel, ignoreCase = true)
             
-            matchesSearch && matchesStatus && matchesStaff
+            matchesSearch && matchesStatus && matchesStaff && matchesChannel
         }
 
         Scaffold(
@@ -170,77 +172,90 @@ fun App() {
                                     }
                                 }
                             } else {
-                                Column(modifier = Modifier.fillMaxSize()) {
-                                    if (activities.isNotEmpty()) {
-                                        ActivityDashboard(activities, statusList)
-                                    }
-
-                                    FilterBar(
-                                        searchQuery = searchQuery,
-                                        onSearchChange = { searchQuery = it },
-                                        selectedStatus = selectedStatus,
-                                        onStatusChange = { selectedStatus = it },
-                                        selectedStaff = selectedStaff,
-                                        onStaffChange = { selectedStaff = it },
-                                        statusOptions = listOf("All") + statusList.ifEmpty { listOf("assigned", "in progress", "finished") },
-                                        staffOptions = listOf("All") + staffList,
-                                        onReset = {
-                                            searchQuery = ""
-                                            selectedStatus = "All"
-                                            selectedStaff = "All"
-                                        }
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    // Sidebar
+                                    ChannelSidebar(
+                                        channels = listOf("All") + channelList,
+                                        selectedChannel = selectedChannel,
+                                        onChannelSelect = { selectedChannel = it }
                                     )
 
-                                    if (filteredActivities.isEmpty()) {
-                                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = if (activities.isEmpty()) "No actions found." else "No matches found for filters.",
-                                                style = MaterialTheme.typography.bodyLarge)
+                                    // Main Content
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        if (activities.isNotEmpty()) {
+                                            ActivityDashboard(activities.filter { 
+                                                selectedChannel == "All" || it.channel.equals(selectedChannel, ignoreCase = true) 
+                                            }, statusList)
                                         }
-                                    } else {
-                                        LazyColumn(
-                                            modifier = Modifier.weight(1f),
-                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            items(filteredActivities) { activity ->
-                                                ActivityItem(
-                                                    activity = activity,
-                                                    onEdit = {
-                                                        editingActivity = it
-                                                        currentScreen = Screen.ActivityForm
-                                                    },
-                                                    onDelete = {
-                                                        scope.launch {
-                                                            try {
-                                                                apiService.deleteActivity(activity.actionNumber)
-                                                                refresh()
-                                                            } catch (_: Exception) {
-                                                                refresh()
+
+                                        FilterBar(
+                                            searchQuery = searchQuery,
+                                            onSearchChange = { searchQuery = it },
+                                            selectedStatus = selectedStatus,
+                                            onStatusChange = { selectedStatus = it },
+                                            selectedStaff = selectedStaff,
+                                            onStaffChange = { selectedStaff = it },
+                                            statusOptions = listOf("All") + statusList.ifEmpty { listOf("assigned", "in progress", "finished") },
+                                            staffOptions = listOf("All") + staffList,
+                                            onReset = {
+                                                searchQuery = ""
+                                                selectedStatus = "All"
+                                                selectedStaff = "All"
+                                                selectedChannel = "All"
+                                            }
+                                        )
+
+                                        if (filteredActivities.isEmpty()) {
+                                            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = if (activities.isEmpty()) "No actions found." else "No matches found for filters.",
+                                                    style = MaterialTheme.typography.bodyLarge)
+                                            }
+                                        } else {
+                                            LazyColumn(
+                                                modifier = Modifier.weight(1f),
+                                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                items(filteredActivities) { activity ->
+                                                    ActivityItem(
+                                                        activity = activity,
+                                                        onEdit = {
+                                                            editingActivity = it
+                                                            currentScreen = Screen.ActivityForm
+                                                        },
+                                                        onDelete = {
+                                                            scope.launch {
+                                                                try {
+                                                                    apiService.deleteActivity(activity.actionNumber)
+                                                                    refresh()
+                                                                } catch (_: Exception) {
+                                                                    refresh()
+                                                                }
+                                                            }
+                                                        },
+                                                        onAddSubTask = { id ->
+                                                            parentActionId = id
+                                                            editingSubTask = null
+                                                            showSubTaskDialog = true
+                                                        },
+                                                        onEditSubTask = { subTask ->
+                                                            editingSubTask = subTask
+                                                            parentActionId = subTask.actionId
+                                                            showSubTaskDialog = true
+                                                        },
+                                                        onDeleteSubTask = { id ->
+                                                            scope.launch {
+                                                                try {
+                                                                    apiService.deleteSubTask(id)
+                                                                    refresh()
+                                                                } catch (_: Exception) {
+                                                                    refresh()
+                                                                }
                                                             }
                                                         }
-                                                    },
-                                                    onAddSubTask = { id ->
-                                                        parentActionId = id
-                                                        editingSubTask = null
-                                                        showSubTaskDialog = true
-                                                    },
-                                                    onEditSubTask = { subTask ->
-                                                        editingSubTask = subTask
-                                                        parentActionId = subTask.actionId
-                                                        showSubTaskDialog = true
-                                                    },
-                                                    onDeleteSubTask = { id ->
-                                                        scope.launch {
-                                                            try {
-                                                                apiService.deleteSubTask(id)
-                                                                refresh()
-                                                            } catch (_: Exception) {
-                                                                refresh()
-                                                            }
-                                                        }
-                                                    }
-                                                )
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -307,6 +322,50 @@ fun App() {
                     }
                 }
             )
+        }
+    }
+}
+
+@Composable
+fun ChannelSidebar(
+    channels: List<String>,
+    selectedChannel: String,
+    onChannelSelect: (String) -> Unit
+) {
+    Surface(
+        modifier = Modifier.width(200.dp).fillMaxHeight(),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        tonalElevation = 2.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "CHANNELS",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            channels.forEach { channel ->
+                val isSelected = selectedChannel == channel
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onChannelSelect(channel) },
+                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = channel,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
         }
     }
 }
