@@ -41,7 +41,8 @@ data class SubTask(
     @SerialName("task_name")
     val taskName: String,
     val explanation: String,
-    val status: String
+    val status: String,
+    val channel: String = "" // Added channel to SubTask
 )
 
 @Serializable
@@ -62,4 +63,9 @@ data class StatusResponse(
 @Serializable
 data class SubTaskResponse(
     val subtasks: List<SubTask>
+)
+
+@Serializable
+data class ChannelResponse(
+    val channels: List<String>
 )
