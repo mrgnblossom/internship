@@ -50,6 +50,20 @@ private val DarkBlueGray = Color(0xFF2C3E50)
 private val SoftGray = Color(0xFFF5F7F9)
 private val BorderGray = Color(0xFFE0E6E9)
 
+// Helper to calculate completion rate based on subtasks
+fun calculateCompletionRate(subTasks: List<SubTask>): String {
+    if (subTasks.isEmpty()) return "0%"
+    val totalPoints = subTasks.sumOf {
+        when (it.status.lowercase()) {
+            "finished" -> 1.0
+            "in progress" -> 0.5
+            else -> 0.0
+        }
+    }
+    val average = (totalPoints / subTasks.size) * 100
+    return "${average.toInt()}%"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun App() {
@@ -289,7 +303,18 @@ fun App() {
                                                     onDeleteSubTask = { id ->
                                                         scope.launch {
                                                             try {
+                                                                // Find parent before deleting
+                                                                val parentActivity = activities.find { act -> act.subTasks.any { it.subtaskId == id } }
                                                                 apiService.deleteSubTask(id)
+                                                                
+                                                                // Recalculate parent completion rate
+                                                                if (parentActivity != null) {
+                                                                    val remainingSubTasks = apiService.getSubTasks().filter { 
+                                                                        it.actionId.trim().equals(parentActivity.actionNumber.trim(), ignoreCase = true) 
+                                                                    }
+                                                                    val newRate = calculateCompletionRate(remainingSubTasks)
+                                                                    apiService.updateActivity(parentActivity.copy(completionRate = newRate))
+                                                                }
                                                                 refresh()
                                                             } catch (_: Exception) {
                                                                 refresh()
@@ -368,18 +393,26 @@ fun App() {
                                 apiService.updateSubTask(subTask)
                             }
                             
-                            // Automatic finish logic: if all subtasks are finished, mark main activity as finished
-                            val parentActivity = activities.find { it.actionNumber == subTask.actionId }
+                            // Automatic logic: calculate completion rate based on subtasks
+                            val parentActivity = activities.find { it.actionNumber.trim().equals(subTask.actionId.trim(), ignoreCase = true) }
                             if (parentActivity != null) {
-                                val latestSubTasks = apiService.getSubTasks().filter { it.actionId == subTask.actionId }
+                                val latestSubTasks = apiService.getSubTasks().filter { 
+                                    it.actionId.trim().equals(subTask.actionId.trim(), ignoreCase = true) 
+                                }
+                                
+                                val newRate = calculateCompletionRate(latestSubTasks)
                                 val allFinished = latestSubTasks.isNotEmpty() && latestSubTasks.all { it.status.lowercase() == "finished" }
                                 
+                                var updatedParent = parentActivity.copy(completionRate = newRate)
+                                
+                                // Automatically update status if it reached 100% or moved from 'assigned'
                                 if (allFinished && parentActivity.actionStatus.lowercase() != "finished") {
-                                    apiService.updateActivity(parentActivity.copy(
-                                        actionStatus = "finished",
-                                        completionRate = "100%"
-                                    ))
+                                    updatedParent = updatedParent.copy(actionStatus = "finished")
+                                } else if (!allFinished && newRate != "0%" && parentActivity.actionStatus.lowercase() == "assigned") {
+                                    updatedParent = updatedParent.copy(actionStatus = "in progress")
                                 }
+                                
+                                apiService.updateActivity(updatedParent)
                             }
                             
                             refresh()
@@ -454,7 +487,7 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
                     singleLine = true,
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    leadingIcon = { Icon(Icons.Default.Info, null, tint = MutedBlue ?: MutedBlue) },
+                    leadingIcon = { Icon(Icons.Default.Info, null, tint = MutedBlue) },
                     trailingIcon = {
                         IconButton(onClick = { passwordVisible = !passwordVisible }) {
                             Icon(if (passwordVisible) Icons.Default.Info else Icons.Default.Lock, null)
@@ -1100,7 +1133,7 @@ fun ActivityFormScreen(
                     value = targetDateState,
                     onValueChange = { targetDateState = it },
                     label = { Text("Target Date") },
-                    leadingIcon = { Icon(Icons.Default.DateRange, null, tint = MutedBlue ?: MutedBlue) },
+                    leadingIcon = { Icon(Icons.Default.DateRange, null, tint = MutedBlue) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp)
                 )
@@ -1296,6 +1329,22 @@ fun SubTaskDialog(
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Parent Action: $actionId", style = MaterialTheme.typography.labelMedium, color = MutedBlue, fontWeight = FontWeight.Bold)
                 
+                Surface(
+                    color = MutedBlue.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Info, null, tint = MutedBlue, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            "Saving will automatically recalculate the completion rate of the main action.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DarkBlueGray
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = taskName,
                     onValueChange = { taskName = it },
