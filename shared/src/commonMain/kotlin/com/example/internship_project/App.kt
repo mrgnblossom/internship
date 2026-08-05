@@ -1096,11 +1096,26 @@ fun ActivityFormScreen(
     var statusState by remember { mutableStateOf(activity?.actionStatus ?: statusList.firstOrNull().orEmpty()) }
     var actionResponseState by remember { mutableStateOf(activity?.actionResponse ?: "") }
 
-    // Date State
-    val initialDate = activity?.targetDate?.split("/") ?: listOf("", "", "")
-    var selectedDay by remember { mutableStateOf(initialDate.getOrNull(0)?.padStart(2, '0') ?: "") }
-    var selectedMonth by remember { mutableStateOf(initialDate.getOrNull(1)?.padStart(2, '0') ?: "") }
-    var selectedYear by remember { mutableStateOf(initialDate.getOrNull(2) ?: "") }
+    // Date State parsing logic to handle both dd/mm/yyyy and yyyy-mm-dd
+    val (day, month, year) = remember(activity) {
+        val dateString = activity?.targetDate ?: ""
+        when {
+            dateString.contains("/") -> {
+                val parts = dateString.split("/")
+                Triple(parts.getOrNull(0) ?: "", parts.getOrNull(1) ?: "", parts.getOrNull(2) ?: "")
+            }
+            dateString.contains("-") -> {
+                val parts = dateString.split("-")
+                // yyyy-mm-dd format
+                Triple(parts.getOrNull(2) ?: "", parts.getOrNull(1) ?: "", parts.getOrNull(0) ?: "")
+            }
+            else -> Triple("", "", "")
+        }
+    }
+    
+    var selectedDay by remember { mutableStateOf(day.padStart(2, '0').takeIf { it != "00" } ?: "") }
+    var selectedMonth by remember { mutableStateOf(month.padStart(2, '0').takeIf { it != "00" } ?: "") }
+    var selectedYear by remember { mutableStateOf(year) }
 
     var staffExpanded by remember { mutableStateOf(false) }
     var statusExpanded by remember { mutableStateOf(false) }
@@ -1151,7 +1166,7 @@ fun ActivityFormScreen(
                 
                 // Date Dropdowns
                 Column {
-                    Text("Target Date", style = MaterialTheme.typography.labelMedium, color = MutedBlue, fontWeight = FontWeight.Bold)
+                    Text("Target Date (Required)", style = MaterialTheme.typography.labelMedium, color = MutedBlue, fontWeight = FontWeight.Bold)
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1177,8 +1192,8 @@ fun ActivityFormScreen(
                                 colors = dropdownColors
                             )
                             DropdownMenu(expanded = dayExpanded, onDismissRequest = { dayExpanded = false }, modifier = Modifier.background(Color.White)) {
-                                (1..maxDays).forEach { day ->
-                                    val dString = day.toString().padStart(2, '0')
+                                (1..maxDays).forEach { d ->
+                                    val dString = d.toString().padStart(2, '0')
                                     DropdownMenuItem(text = { Text(dString) }, onClick = { selectedDay = dString; dayExpanded = false })
                                 }
                             }
@@ -1198,8 +1213,8 @@ fun ActivityFormScreen(
                                 colors = dropdownColors
                             )
                             DropdownMenu(expanded = monthExpanded, onDismissRequest = { monthExpanded = false }, modifier = Modifier.background(Color.White)) {
-                                (1..12).forEach { month ->
-                                    val mString = month.toString().padStart(2, '0')
+                                (1..12).forEach { m ->
+                                    val mString = m.toString().padStart(2, '0')
                                     DropdownMenuItem(text = { Text(mString) }, onClick = { selectedMonth = mString; monthExpanded = false })
                                 }
                             }
@@ -1219,8 +1234,8 @@ fun ActivityFormScreen(
                                 colors = dropdownColors
                             )
                             DropdownMenu(expanded = yearExpanded, onDismissRequest = { yearExpanded = false }, modifier = Modifier.background(Color.White)) {
-                                (1995..2050).forEach { year ->
-                                    DropdownMenuItem(text = { Text(year.toString()) }, onClick = { selectedYear = year.toString(); yearExpanded = false })
+                                (1995..2050).forEach { y ->
+                                    DropdownMenuItem(text = { Text(y.toString()) }, onClick = { selectedYear = y.toString(); yearExpanded = false })
                                 }
                             }
                         }
@@ -1230,7 +1245,7 @@ fun ActivityFormScreen(
                 OutlinedTextField(
                     value = descState,
                     onValueChange = { descState = it },
-                    label = { Text("Task Description") },
+                    label = { Text("Task Description (Required)") },
                     modifier = Modifier.fillMaxWidth(),
                     leadingIcon = { Icon(Icons.Default.Info, null, tint = MutedBlue) },
                     minLines = 5,
@@ -1248,7 +1263,7 @@ fun ActivityFormScreen(
                     ) {
                         OutlinedTextField(
                             value = assignedToState.joinToString(", "), onValueChange = {}, readOnly = true,
-                            label = { Text("Leads Responsible") },
+                            label = { Text("Leads Responsible (Required)") },
                             leadingIcon = { Icon(Icons.Default.Person, null, tint = MutedBlue) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
@@ -1322,7 +1337,7 @@ fun ActivityFormScreen(
                     ) {
                         OutlinedTextField(
                             value = channelState, onValueChange = {}, readOnly = true,
-                            label = { Text("Channel") },
+                            label = { Text("Channel (Required)") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = channelExpanded) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
                             shape = RoundedCornerShape(8.dp),
@@ -1366,7 +1381,12 @@ fun ActivityFormScreen(
             TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
             Button(
-                enabled = assignedToState.isNotEmpty() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(),
+                enabled = assignedToState.isNotEmpty() && 
+                          descState.isNotBlank() && 
+                          channelState.isNotBlank() && 
+                          selectedDay.isNotEmpty() && 
+                          selectedMonth.isNotEmpty() && 
+                          selectedYear.isNotEmpty(),
                 onClick = {
                     onConfirm(
                         Activity(
