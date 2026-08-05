@@ -133,6 +133,7 @@ fun App() {
         var searchQuery by remember { mutableStateOf("") }
         var selectedStatus by remember { mutableStateOf("All") }
         var selectedStaff by remember { mutableStateOf("All") }
+        var selectedPriority by remember { mutableStateOf("All") }
         var selectedChannel by remember { mutableStateOf("All") }
         var showMyActionsOnly by remember { mutableStateOf(false) }
         var selectedSortOrder by remember { mutableStateOf("Lately Added") }
@@ -189,23 +190,25 @@ fun App() {
             }
         }
 
-        // 1. Scope Filter: Filter activities based on the current context (Channel, Staff, "My Actions", Search)
+        // 1. Scope Filter: Filter activities based on the current context (Channel, Staff, Priority, "My Actions", Search)
+        // These filters update the ActivityDashboard as well.
         val scopeFilteredActivities = activities.filter { activity ->
             val matchesSearch = activity.description.contains(searchQuery, ignoreCase = true) || 
                               activity.actionNumber.contains(searchQuery, ignoreCase = true)
             
             val matchesStaff = showMyActionsOnly || selectedStaff == "All" || activity.assignedTo.any { it.equals(selectedStaff, ignoreCase = true) }
             val matchesChannel = showMyActionsOnly || selectedChannel == "All" || activity.channel.equals(selectedChannel, ignoreCase = true)
+            val matchesPriority = selectedPriority == "All" || activity.priority == selectedPriority
             
             val matchesMyActions = !showMyActionsOnly || (currentUser != null && (
                 activity.assignedTo.any { it.equals(currentUser?.name, ignoreCase = true) } ||
                 activity.subTasks.any { it.assignedTo.equals(currentUser?.name, ignoreCase = true) }
             ))
             
-            matchesSearch && matchesStaff && matchesChannel && matchesMyActions
+            matchesSearch && matchesStaff && matchesChannel && matchesPriority && matchesMyActions
         }
 
-        // 2. Display Filter: Further filter by the specific Status selected
+        // 2. Display Filter: Further filter by the specific Status selected (All, Overdue, etc.)
         val filteredActivities = scopeFilteredActivities.filter { activity ->
             when (selectedStatus) {
                 "All" -> true
@@ -296,6 +299,7 @@ fun App() {
                                             if (it) {
                                                 selectedChannel = "All"
                                                 selectedStaff = "All"
+                                                selectedPriority = "All"
                                             }
                                         }
                                     },
@@ -332,8 +336,20 @@ fun App() {
                                             searchQuery = ""
                                             selectedStatus = "All"
                                             selectedStaff = "All"
+                                            selectedPriority = "All"
                                             showMyActionsOnly = false
                                             selectedSortOrder = "Lately Added"
+                                        }
+                                    )
+
+                                    PriorityFilterBar(
+                                        selectedPriority = selectedPriority,
+                                        onPrioritySelect = { 
+                                            // If we select a specific priority, we clear the "Urgent" status filter to avoid conflict
+                                            if (it != "All" && selectedStatus == "Urgent") {
+                                                selectedStatus = "All"
+                                            }
+                                            selectedPriority = it 
                                         }
                                     )
 
@@ -995,6 +1011,60 @@ fun FilterBar(
 
             IconButton(onClick = onReset, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Default.Refresh, "Reset", tint = MutedBlue, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PriorityFilterBar(
+    selectedPriority: String,
+    onPrioritySelect: (String) -> Unit
+) {
+    Surface(
+        color = Color.White,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Warning, null, tint = MutedBlue, modifier = Modifier.size(18.dp))
+            Text(
+                text = "Priority Scope:",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = DarkBlueGray
+            )
+            
+            val priorities = listOf("All", "High", "Medium", "Low")
+            priorities.forEach { priority ->
+                val isSelected = selectedPriority == priority
+                val chipColor = when(priority) {
+                    "High" -> Color(0xFFE67E22)
+                    "Medium" -> MutedBlue
+                    "Low" -> Color(0xFF95A5A6)
+                    else -> DarkBlueGray
+                }
+                
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onPrioritySelect(priority) },
+                    label = { Text(priority, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                    leadingIcon = if (isSelected) {
+                        { Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }
+                    } else null,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = chipColor,
+                        selectedLabelColor = Color.White,
+                        selectedLeadingIconColor = Color.White,
+                        labelColor = chipColor
+                    ),
+                    border = if (!isSelected) FilterChipDefaults.filterChipBorder(enabled = true, selected = false, borderColor = chipColor.copy(alpha = 0.5f)) else null,
+                    shape = RoundedCornerShape(8.dp)
+                )
             }
         }
     }
@@ -1670,7 +1740,7 @@ fun ActivityFormScreen(
         }
 
         Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onBack, colors = ButtonDefaults.buttonColors(contentColor = Color.Gray)) { Text("Cancel") }
+            TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
             Button(
                 enabled = assignedToState.isNotEmpty() && 
@@ -1835,7 +1905,7 @@ fun SubTaskDialog(
                 Text(if (subTask == null) "Create Sub-Task" else "Save Changes")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.buttonColors(contentColor = Color.Gray)) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") } },
         containerColor = Color.White,
         shape = RoundedCornerShape(12.dp)
     )
