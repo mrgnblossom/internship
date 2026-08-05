@@ -102,6 +102,7 @@ fun App() {
         var selectedStaff by remember { mutableStateOf("All") }
         var selectedChannel by remember { mutableStateOf("All") }
         var showMyActionsOnly by remember { mutableStateOf(false) }
+        var selectedSortOrder by remember { mutableStateOf("Lately Added") }
         
         // SubTask States
         var showSubTaskDialog by remember { mutableStateOf(false) }
@@ -162,6 +163,12 @@ fun App() {
             val matchesMyActions = !showMyActionsOnly || (currentUser != null && activity.assignedTo.any { it.equals(currentUser?.name, ignoreCase = true) })
             
             matchesSearch && matchesStatus && matchesStaff && matchesChannel && matchesMyActions
+        }.sortedWith { a1, a2 ->
+            if (selectedSortOrder == "Lately Added") {
+                a2.actionNumber.compareTo(a1.actionNumber)
+            } else {
+                a1.actionNumber.compareTo(a2.actionNumber)
+            }
         }
 
         if (currentScreen == Screen.Login) {
@@ -259,6 +266,8 @@ fun App() {
                                         onStatusChange = { selectedStatus = it },
                                         selectedStaff = selectedStaff,
                                         onStaffChange = { selectedStaff = it },
+                                        selectedSortOrder = selectedSortOrder,
+                                        onSortOrderChange = { selectedSortOrder = it },
                                         statusOptions = listOf("All") + statusList.ifEmpty { listOf("assigned", "in progress", "finished") },
                                         staffOptions = listOf("All") + staffList,
                                         onReset = {
@@ -266,6 +275,7 @@ fun App() {
                                             selectedStatus = "All"
                                             selectedStaff = "All"
                                             showMyActionsOnly = false
+                                            selectedSortOrder = "Lately Added"
                                         }
                                     )
 
@@ -293,7 +303,7 @@ fun App() {
                                                             try {
                                                                 apiService.deleteActivity(activity.actionNumber)
                                                                 refresh()
-                                                            } catch (_: Exception) {
+                                                            } catch (e: Exception) {
                                                                 refresh()
                                                             }
                                                         }
@@ -324,7 +334,7 @@ fun App() {
                                                                     apiService.updateActivity(parentActivity.copy(completionRate = newRate))
                                                                 }
                                                                 refresh()
-                                                            } catch (_: Exception) {
+                                                            } catch (e: Exception) {
                                                                 refresh()
                                                             }
                                                         }
@@ -370,7 +380,7 @@ fun App() {
                                             }
                                             refresh()
                                             currentScreen = Screen.Dashboard
-                                        } catch (_: Exception) {
+                                        } catch (e: Exception) {
                                             refresh()
                                         }
                                     }
@@ -425,7 +435,7 @@ fun App() {
                             
                             refresh()
                             showSubTaskDialog = false
-                        } catch (_: Exception) {
+                        } catch (e: Exception) {
                             refresh()
                         }
                     }
@@ -748,6 +758,8 @@ fun FilterBar(
     onStatusChange: (String) -> Unit,
     selectedStaff: String,
     onStaffChange: (String) -> Unit,
+    selectedSortOrder: String,
+    onSortOrderChange: (String) -> Unit,
     statusOptions: List<String>,
     staffOptions: List<String>,
     onReset: () -> Unit
@@ -793,6 +805,14 @@ fun FilterBar(
                 selected = selectedStaff,
                 options = staffOptions,
                 onSelect = onStaffChange,
+                modifier = Modifier.weight(1f)
+            )
+
+            FilterDropdown(
+                label = "Sort By ID",
+                selected = selectedSortOrder,
+                options = listOf("Lately Added", "Firstly Added"),
+                onSelect = onSortOrderChange,
                 modifier = Modifier.weight(1f)
             )
 
