@@ -33,6 +33,7 @@ class ApiService {
     private val subTasksUrl = "http://localhost:3001/subtasks"
     private val channelsUrl = "http://localhost:3001/channels"
     private val credentialsUrl = "http://localhost:3001/credentials"
+    private val priorityUrl = "http://localhost:3001/priority"
 
     suspend fun getActivities(): List<Activity> {
         val response = try {
@@ -64,6 +65,23 @@ class ApiService {
             }
         } catch (e: Exception) {
             throw Exception("Structure Error: ${e.message}\nReceived: $bodyString")
+        }
+    }
+
+    suspend fun getPriorities(): List<PriorityInfo> {
+        val response = try { client.get(priorityUrl) } catch (e: Exception) { return emptyList() }
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
+
+        return try {
+            val element = json.parseToJsonElement(bodyString)
+            if (element is JsonArray) {
+                json.decodeFromJsonElement<List<PriorityInfo>>(element)
+            } else {
+                emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
         }
     }
 

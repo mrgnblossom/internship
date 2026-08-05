@@ -64,6 +64,39 @@ fun calculateCompletionRate(subTasks: List<SubTask>): String {
     return "${average.toInt()}%"
 }
 
+// Helper to parse date strings
+fun parseDate(date: String): Triple<Int, Int, Int>? {
+    return try {
+        if (date.contains("/")) {
+            val parts = date.split("/")
+            Triple(parts[0].toInt(), parts[1].toInt(), parts[2].toInt())
+        } else if (date.contains("-")) {
+            val parts = date.split("-")
+            // yyyy-mm-dd
+            Triple(parts[2].toInt(), parts[1].toInt(), parts[0].toInt())
+        } else null
+    } catch (e: Exception) { null }
+}
+
+// Helper to check if an activity is overdue
+fun isOverdue(targetDate: String): Boolean {
+    if (targetDate.isBlank()) return false
+    val target = parseDate(targetDate)
+    val current = parseDate(getPlatform().currentDate)
+    if (target == null || current == null) return false
+    if (target.third != current.third) return target.third < current.third
+    if (target.second != current.second) return target.second < current.second
+    return target.first < current.first
+}
+
+// Helper to check if an activity is due today
+fun isDueToday(targetDate: String): Boolean {
+    if (targetDate.isBlank()) return false
+    val target = parseDate(targetDate)
+    val current = parseDate(getPlatform().currentDate)
+    return target != null && current != null && target == current
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun App() {
@@ -118,11 +151,16 @@ fun App() {
                     val fetchedStaff = apiService.getStaff()
                     val fetchedStatus = apiService.getStatusList()
                     val fetchedChannels = apiService.getChannels()
+                    val fetchedPriorities = apiService.getPriorities()
                     
                     activities = fetchedActivities.map { activity ->
-                        activity.copy(subTasks = fetchedSubTasks.filter { sub ->
-                            sub.actionId.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
-                        })
+                        val matchingPriority = fetchedPriorities.find { it.actionNumber == activity.actionNumber }?.priority ?: activity.priority
+                        activity.copy(
+                            subTasks = fetchedSubTasks.filter { sub ->
+                                sub.actionId.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
+                            },
+                            priority = matchingPriority
+                        )
                     }
                     staffList = fetchedStaff
                     statusList = fetchedStatus
@@ -154,7 +192,14 @@ fun App() {
         val filteredActivities = activities.filter { activity ->
             val matchesSearch = activity.description.contains(searchQuery, ignoreCase = true) || 
                               activity.actionNumber.contains(searchQuery, ignoreCase = true)
-            val matchesStatus = selectedStatus == "All" || activity.actionStatus.equals(selectedStatus, ignoreCase = true)
+            
+            val matchesStatus = when (selectedStatus) {
+                "All" -> true
+                "Overdue" -> activity.actionStatus.lowercase() != "finished" && isOverdue(activity.targetDate)
+                "Due Today" -> activity.actionStatus.lowercase() != "finished" && isDueToday(activity.targetDate)
+                "Urgent" -> activity.priority == "High"
+                else -> activity.actionStatus.equals(selectedStatus, ignoreCase = true)
+            }
             
             // Fix: If "My Actions" is on, we bypass global staff and channel filters to show ALL of the user's tasks
             val matchesStaff = showMyActionsOnly || selectedStaff == "All" || activity.assignedTo.any { it.equals(selectedStaff, ignoreCase = true) }
@@ -248,6 +293,8 @@ fun App() {
                                             }
                                         }
                                     },
+                                    selectedStatus = selectedStatus,
+                                    onStatusSelect = { selectedStatus = it },
                                     onAddAction = {
                                         editingActivity = null
                                         currentScreen = Screen.ActivityForm
@@ -257,7 +304,11 @@ fun App() {
 
                                 // Main Content
                                 Column(modifier = Modifier.fillMaxSize()) {
-                                    ActivityDashboard(filteredActivities, statusList)
+                                    ActivityDashboard(
+                                        activities = filteredActivities, 
+                                        statusList = statusList,
+                                        onStatusSelect = { selectedStatus = it }
+                                    )
 
                                     FilterBar(
                                         searchQuery = searchQuery,
@@ -268,7 +319,7 @@ fun App() {
                                         onStaffChange = { selectedStaff = it },
                                         selectedSortOrder = selectedSortOrder,
                                         onSortOrderChange = { selectedSortOrder = it },
-                                        statusOptions = listOf("All") + statusList.ifEmpty { listOf("assigned", "in progress", "finished") },
+                                        statusOptions = listOf("All", "Overdue", "Due Today", "Urgent") + statusList.ifEmpty { listOf("assigned", "in progress", "finished") },
                                         staffOptions = listOf("All") + staffList,
                                         onReset = {
                                             searchQuery = ""
@@ -554,6 +605,8 @@ fun ChannelSidebar(
     onChannelSelect: (String) -> Unit,
     showMyActionsOnly: Boolean,
     onMyActionsToggle: (Boolean) -> Unit,
+    selectedStatus: String,
+    onStatusSelect: (String) -> Unit,
     onAddAction: () -> Unit,
     isGuest: Boolean = false
 ) {
@@ -611,6 +664,40 @@ fun ChannelSidebar(
             Spacer(Modifier.height(24.dp))
 
             Text(
+                text = "QUICK FILTERS",
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.Gray,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+
+            QuickFilterItem(
+                label = "Overdue",
+                icon = Icons.Default.Warning,
+                isSelected = selectedStatus == "Overdue",
+                color = Color(0xFFE74C3C),
+                onClick = { onStatusSelect(if (selectedStatus == "Overdue") "All" else "Overdue") }
+            )
+
+            QuickFilterItem(
+                label = "Due Today",
+                icon = Icons.Default.DateRange,
+                isSelected = selectedStatus == "Due Today",
+                color = Color(0xFFF1C40F),
+                onClick = { onStatusSelect(if (selectedStatus == "Due Today") "All" else "Due Today") }
+            )
+
+            QuickFilterItem(
+                label = "Urgent",
+                icon = Icons.Default.Star,
+                isSelected = selectedStatus == "Urgent",
+                color = Color(0xFFE67E22),
+                onClick = { onStatusSelect(if (selectedStatus == "Urgent") "All" else "Urgent") }
+            )
+
+            Spacer(Modifier.height(24.dp))
+
+            Text(
                 text = "CHANNELS",
                 style = MaterialTheme.typography.labelLarge,
                 color = Color.Gray,
@@ -664,14 +751,57 @@ fun ChannelSidebar(
 }
 
 @Composable
+fun QuickFilterItem(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isSelected: Boolean,
+    color: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        color = if (isSelected) color.copy(alpha = 0.1f) else Color.Transparent,
+        shape = RoundedCornerShape(8.dp),
+        border = if (isSelected) androidx.compose.foundation.BorderStroke(1.dp, color) else null
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                icon, 
+                null, 
+                tint = if (isSelected) color else MutedBlue,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isSelected) color else DarkBlueGray,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
 fun CircularHaloProgress(
     progress: Float,
     label: String,
     value: String,
     color: Color,
+    onSelect: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Box(contentAlignment = Alignment.Center, modifier = modifier.size(160.dp)) {
+    Box(
+        contentAlignment = Alignment.Center, 
+        modifier = modifier
+            .size(160.dp)
+            .then(if (onSelect != null) Modifier.clip(CircleShape).clickable { onSelect() } else Modifier)
+    ) {
         Canvas(modifier = Modifier.fillMaxSize().padding(14.dp)) {
             val strokeWidth = 10.dp.toPx()
             // Background track
@@ -711,7 +841,11 @@ fun CircularHaloProgress(
 }
 
 @Composable
-fun ActivityDashboard(activities: List<Activity>, statusList: List<String>) {
+fun ActivityDashboard(
+    activities: List<Activity>, 
+    statusList: List<String>,
+    onStatusSelect: (String) -> Unit
+) {
     val total = activities.size
     
     Surface(
@@ -734,17 +868,42 @@ fun ActivityDashboard(activities: List<Activity>, statusList: List<String>) {
                     progress = progress,
                     label = status.uppercase(),
                     value = count.toString(),
-                    color = getStatusColor(status)
+                    color = getStatusColor(status),
+                    onSelect = { onStatusSelect(status) }
                 )
             }
             
+            val overdueCount = activities.count { it.actionStatus.lowercase() != "finished" && isOverdue(it.targetDate) }
+            val highPriorityCount = activities.count { it.priority == "High" && it.actionStatus.lowercase() != "finished" }
+
+            if (overdueCount > 0) {
+                CircularHaloProgress(
+                    progress = overdueCount.toFloat() / total.coerceAtLeast(1).toFloat(),
+                    label = "OVERDUE",
+                    value = overdueCount.toString(),
+                    color = Color(0xFFE74C3C),
+                    onSelect = { onStatusSelect("Overdue") }
+                )
+            }
+
+            if (highPriorityCount > 0) {
+                CircularHaloProgress(
+                    progress = highPriorityCount.toFloat() / total.coerceAtLeast(1).toFloat(),
+                    label = "URGENT",
+                    value = highPriorityCount.toString(),
+                    color = Color(0xFFE67E22),
+                    onSelect = { onStatusSelect("Urgent") }
+                )
+            }
+
             VerticalDivider(modifier = Modifier.height(80.dp).padding(horizontal = 8.dp), color = BorderGray)
 
             CircularHaloProgress(
                 progress = 1f,
                 label = "TOTAL",
                 value = total.toString(),
-                color = DarkBlueGray
+                color = DarkBlueGray,
+                onSelect = { onStatusSelect("All") }
             )
         }
     }
@@ -793,7 +952,7 @@ fun FilterBar(
             )
 
             FilterDropdown(
-                label = "Status",
+                label = "Status / Filter",
                 selected = selectedStatus,
                 options = statusOptions,
                 onSelect = onStatusChange,
@@ -885,9 +1044,24 @@ fun ActivityItem(
     val rotationState by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f)
     val statusColor = getStatusColor(activity.actionStatus)
 
+    val isOverdueAction = remember(activity.targetDate, activity.actionStatus) {
+        activity.actionStatus.lowercase() != "finished" && isOverdue(activity.targetDate)
+    }
+
+    val isDueTodayAction = remember(activity.targetDate, activity.actionStatus) {
+        activity.actionStatus.lowercase() != "finished" && isDueToday(activity.targetDate)
+    }
+    
+    val priorityColor = when(activity.priority) {
+        "High" -> Color(0xFFE67E22)
+        "Low" -> Color(0xFF95A5A6)
+        else -> MutedBlue
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (activity.priority == "High" && activity.actionStatus.lowercase() != "finished") Modifier.background(Color(0xFFE67E22).copy(alpha = 0.05f), RoundedCornerShape(12.dp)) else Modifier)
             .clickable { isExpanded = !isExpanded },
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(12.dp),
@@ -903,13 +1077,56 @@ fun ActivityItem(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = activity.actionNumber,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MutedBlue,
                                 fontWeight = FontWeight.Bold
                             )
+                            
+                            if (activity.priority == "High") {
+                                Surface(
+                                    color = Color(0xFFE67E22),
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        "URGENT",
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+
+                            if (isOverdueAction) {
+                                Surface(
+                                    color = Color(0xFFE74C3C).copy(alpha = 0.1f),
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = "OVERDUE",
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFE74C3C),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            } else if (isDueTodayAction) {
+                                Surface(
+                                    color = Color(0xFFF1C40F).copy(alpha = 0.1f),
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = "DUE TODAY",
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFD4AC0D),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                         Text(
                             text = activity.description,
@@ -971,10 +1188,15 @@ fun ActivityItem(
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             InfoLabel(Icons.Default.Star, "Status: ${activity.actionStatus.uppercase()}", statusColor)
+                            InfoLabel(Icons.Default.Warning, "Priority: ${activity.priority}", priorityColor)
                             InfoLabel(Icons.Default.Person, "Assigned to: ${activity.assignedTo.joinToString(", ")}")
                             InfoLabel(Icons.Default.Info, "Channel: ${activity.channel} (${activity.subChannel})")
                             InfoLabel(Icons.AutoMirrored.Filled.List, "Category: ${activity.category} > ${activity.subCategory}")
-                            InfoLabel(Icons.Default.DateRange, "Target Date: ${activity.targetDate}")
+                            InfoLabel(
+                                Icons.Default.DateRange, 
+                                "Target Date: ${activity.targetDate}", 
+                                if (isOverdueAction) Color(0xFFE74C3C) else if (isDueTodayAction) Color(0xFFD4AC0D) else Color.Gray
+                            )
                         }
 
                         HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
@@ -1115,6 +1337,7 @@ fun ActivityFormScreen(
     var completionRateState by remember { mutableStateOf(activity?.completionRate ?: "0%") }
     var statusState by remember { mutableStateOf(activity?.actionStatus ?: statusList.firstOrNull().orEmpty()) }
     var actionResponseState by remember { mutableStateOf(activity?.actionResponse ?: "") }
+    var priorityState by remember { mutableStateOf(activity?.priority ?: "Medium") }
 
     // Date State parsing logic to handle both dd/mm/yyyy and yyyy-mm-dd
     val (day, month, year) = remember(activity) {
@@ -1140,6 +1363,7 @@ fun ActivityFormScreen(
     var staffExpanded by remember { mutableStateOf(false) }
     var statusExpanded by remember { mutableStateOf(false) }
     var channelExpanded by remember { mutableStateOf(false) }
+    var priorityExpanded by remember { mutableStateOf(false) }
 
     var selectedTabIndex by remember { mutableStateOf(0) }
     val tabs = listOf("Action Information", "Action Details")
@@ -1184,6 +1408,36 @@ fun ActivityFormScreen(
             if (selectedTabIndex == 0) {
                 Text("Information Overview", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
                 
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // Priority Selector
+                    ExposedDropdownMenuBox(
+                        expanded = priorityExpanded,
+                        onExpandedChange = { priorityExpanded = it },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = priorityState, onValueChange = {}, readOnly = true,
+                            label = { Text("Priority Level") },
+                            leadingIcon = { Icon(Icons.Default.Warning, null, tint = if (priorityState == "High") Color(0xFFE67E22) else MutedBlue) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = priorityExpanded) },
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = dropdownColors
+                        )
+                        ExposedDropdownMenu(expanded = priorityExpanded, onDismissRequest = { priorityExpanded = false }, modifier = Modifier.background(Color.White)) {
+                            listOf("High", "Medium", "Low").forEach { p ->
+                                DropdownMenuItem(
+                                    text = { Text(p, color = if (p == "High") Color(0xFFE67E22) else Color.Unspecified) },
+                                    onClick = { priorityState = p; priorityExpanded = false }
+                                )
+                            }
+                        }
+                    }
+
+                    // Date Dropdowns Placeholder / Spacer to balance UI
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+
                 // Date Dropdowns
                 Column {
                     Text("Target Date (Required)", style = MaterialTheme.typography.labelMedium, color = MutedBlue, fontWeight = FontWeight.Bold)
@@ -1422,6 +1676,7 @@ fun ActivityFormScreen(
                             actionStatus = statusState,
                             targetDate = "$selectedDay/$selectedMonth/$selectedYear",
                             actionResponse = actionResponseState,
+                            priority = priorityState,
                             subTasks = activity?.subTasks ?: emptyList()
                         )
                     )

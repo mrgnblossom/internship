@@ -57,6 +57,10 @@ data class Activity(
     val targetDate: String,
     @SerialName("action_response")
     val actionResponse: String,
+    
+    // Priority System
+    val priority: String = "Medium",
+    
     // Calculated locally after fetching sub-tasks
     val subTasks: List<SubTask> = emptyList()
 )
@@ -74,6 +78,13 @@ data class SubTask(
     val explanation: String,
     val status: String,
     val channel: String = "" 
+)
+
+@Serializable
+data class PriorityInfo(
+    @SerialName("action_number")
+    val actionNumber: String,
+    val priority: String
 )
 
 @Serializable
