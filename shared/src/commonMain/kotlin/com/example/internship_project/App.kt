@@ -154,8 +154,11 @@ fun App() {
             val matchesSearch = activity.description.contains(searchQuery, ignoreCase = true) || 
                               activity.actionNumber.contains(searchQuery, ignoreCase = true)
             val matchesStatus = selectedStatus == "All" || activity.actionStatus.equals(selectedStatus, ignoreCase = true)
-            val matchesStaff = selectedStaff == "All" || activity.assignedTo.any { it.equals(selectedStaff, ignoreCase = true) }
-            val matchesChannel = selectedChannel == "All" || activity.channel.equals(selectedChannel, ignoreCase = true)
+            
+            // Fix: If "My Actions" is on, we bypass global staff and channel filters to show ALL of the user's tasks
+            val matchesStaff = showMyActionsOnly || selectedStaff == "All" || activity.assignedTo.any { it.equals(selectedStaff, ignoreCase = true) }
+            val matchesChannel = showMyActionsOnly || selectedChannel == "All" || activity.channel.equals(selectedChannel, ignoreCase = true)
+            
             val matchesMyActions = !showMyActionsOnly || (currentUser != null && activity.assignedTo.any { it.equals(currentUser?.name, ignoreCase = true) })
             
             matchesSearch && matchesStatus && matchesStaff && matchesChannel && matchesMyActions
@@ -231,6 +234,11 @@ fun App() {
                                     onMyActionsToggle = { 
                                         if (currentUser != null) {
                                             showMyActionsOnly = it
+                                            // Fix: Reset department and staff filters when switching to personal actions
+                                            if (it) {
+                                                selectedChannel = "All"
+                                                selectedStaff = "All"
+                                            }
                                         }
                                     },
                                     onAddAction = {
