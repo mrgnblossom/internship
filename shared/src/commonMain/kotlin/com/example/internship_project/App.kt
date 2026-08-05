@@ -189,25 +189,31 @@ fun App() {
             }
         }
 
-        val filteredActivities = activities.filter { activity ->
+        // 1. Scope Filter: Filter activities based on the current context (Channel, Staff, "My Actions", Search)
+        val scopeFilteredActivities = activities.filter { activity ->
             val matchesSearch = activity.description.contains(searchQuery, ignoreCase = true) || 
                               activity.actionNumber.contains(searchQuery, ignoreCase = true)
             
-            val matchesStatus = when (selectedStatus) {
+            val matchesStaff = showMyActionsOnly || selectedStaff == "All" || activity.assignedTo.any { it.equals(selectedStaff, ignoreCase = true) }
+            val matchesChannel = showMyActionsOnly || selectedChannel == "All" || activity.channel.equals(selectedChannel, ignoreCase = true)
+            
+            val matchesMyActions = !showMyActionsOnly || (currentUser != null && (
+                activity.assignedTo.any { it.equals(currentUser?.name, ignoreCase = true) } ||
+                activity.subTasks.any { it.assignedTo.equals(currentUser?.name, ignoreCase = true) }
+            ))
+            
+            matchesSearch && matchesStaff && matchesChannel && matchesMyActions
+        }
+
+        // 2. Display Filter: Further filter by the specific Status selected
+        val filteredActivities = scopeFilteredActivities.filter { activity ->
+            when (selectedStatus) {
                 "All" -> true
                 "Overdue" -> activity.actionStatus.lowercase() != "finished" && isOverdue(activity.targetDate)
                 "Due Today" -> activity.actionStatus.lowercase() != "finished" && isDueToday(activity.targetDate)
                 "Urgent" -> activity.priority == "High"
                 else -> activity.actionStatus.equals(selectedStatus, ignoreCase = true)
             }
-            
-            // Fix: If "My Actions" is on, we bypass global staff and channel filters to show ALL of the user's tasks
-            val matchesStaff = showMyActionsOnly || selectedStaff == "All" || activity.assignedTo.any { it.equals(selectedStaff, ignoreCase = true) }
-            val matchesChannel = showMyActionsOnly || selectedChannel == "All" || activity.channel.equals(selectedChannel, ignoreCase = true)
-            
-            val matchesMyActions = !showMyActionsOnly || (currentUser != null && activity.assignedTo.any { it.equals(currentUser?.name, ignoreCase = true) })
-            
-            matchesSearch && matchesStatus && matchesStaff && matchesChannel && matchesMyActions
         }.sortedWith { a1, a2 ->
             if (selectedSortOrder == "Lately Added") {
                 a2.actionNumber.compareTo(a1.actionNumber)
@@ -304,8 +310,9 @@ fun App() {
 
                                 // Main Content
                                 Column(modifier = Modifier.fillMaxSize()) {
+                                    // Use scopeFilteredActivities so the dashboard remains clickable and shows context-wide stats
                                     ActivityDashboard(
-                                        activities = filteredActivities, 
+                                        activities = scopeFilteredActivities, 
                                         statusList = statusList,
                                         onStatusSelect = { selectedStatus = it }
                                     )
@@ -456,14 +463,17 @@ fun App() {
                 onConfirm = { subTask ->
                     scope.launch {
                         try {
+                            // Inherit channel from parent activity
+                            val parentActivity = activities.find { it.actionNumber.trim().equals(subTask.actionId.trim(), ignoreCase = true) }
+                            val subTaskWithChannel = if (parentActivity != null) subTask.copy(channel = parentActivity.channel) else subTask
+
                             if (editingSubTask == null) {
-                                apiService.addSubTask(subTask)
+                                apiService.addSubTask(subTaskWithChannel)
                             } else {
-                                apiService.updateSubTask(subTask)
+                                apiService.updateSubTask(subTaskWithChannel)
                             }
                             
                             // Automatic logic: calculate completion rate based on subtasks
-                            val parentActivity = activities.find { it.actionNumber.trim().equals(subTask.actionId.trim(), ignoreCase = true) }
                             if (parentActivity != null) {
                                 val latestSubTasks = apiService.getSubTasks().filter { 
                                     it.actionId.trim().equals(subTask.actionId.trim(), ignoreCase = true) 
@@ -474,11 +484,19 @@ fun App() {
                                 
                                 var updatedParent = parentActivity.copy(completionRate = newRate)
                                 
-                                // Automatically update status if it reached 100% or moved from 'assigned'
-                                if (allFinished && parentActivity.actionStatus.lowercase() != "finished") {
-                                    updatedParent = updatedParent.copy(actionStatus = "finished")
-                                } else if (!allFinished && newRate != "0%" && parentActivity.actionStatus.lowercase() == "assigned") {
-                                    updatedParent = updatedParent.copy(actionStatus = "in progress")
+                                // Automatically update status based on subtask progress
+                                if (allFinished) {
+                                    if (parentActivity.actionStatus.lowercase() != "finished") {
+                                        updatedParent = updatedParent.copy(actionStatus = "finished")
+                                    }
+                                } else {
+                                    // If some subtasks are not finished, the parent cannot be 'finished'
+                                    if (parentActivity.actionStatus.lowercase() == "finished") {
+                                        updatedParent = updatedParent.copy(actionStatus = "in progress")
+                                    } else if (parentActivity.actionStatus.lowercase() == "assigned" && newRate != "0%") {
+                                        // If we started working on subtasks, move from 'assigned' to 'in progress'
+                                        updatedParent = updatedParent.copy(actionStatus = "in progress")
+                                    }
                                 }
                                 
                                 apiService.updateActivity(updatedParent)
@@ -1652,7 +1670,7 @@ fun ActivityFormScreen(
         }
 
         Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") }
+            TextButton(onClick = onBack, colors = ButtonDefaults.buttonColors(contentColor = Color.Gray)) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
             Button(
                 enabled = assignedToState.isNotEmpty() && 
@@ -1817,7 +1835,7 @@ fun SubTaskDialog(
                 Text(if (subTask == null) "Create Sub-Task" else "Save Changes")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.buttonColors(contentColor = Color.Gray)) { Text("Cancel") } },
         containerColor = Color.White,
         shape = RoundedCornerShape(12.dp)
     )
