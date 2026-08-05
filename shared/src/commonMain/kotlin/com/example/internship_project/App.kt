@@ -325,6 +325,15 @@ fun App() {
                                                 apiService.addActivity(newActivity)
                                             } else {
                                                 apiService.updateActivity(activityData)
+                                                
+                                                // Automatic logic: if main activity is marked finished, mark all subtasks as finished
+                                                if (activityData.actionStatus.lowercase() == "finished") {
+                                                    activityData.subTasks.forEach { subTask ->
+                                                        if (subTask.status.lowercase() != "finished") {
+                                                            apiService.updateSubTask(subTask.copy(status = "finished"))
+                                                        }
+                                                    }
+                                                }
                                             }
                                             refresh()
                                             currentScreen = Screen.Dashboard
@@ -358,6 +367,21 @@ fun App() {
                             } else {
                                 apiService.updateSubTask(subTask)
                             }
+                            
+                            // Automatic finish logic: if all subtasks are finished, mark main activity as finished
+                            val parentActivity = activities.find { it.actionNumber == subTask.actionId }
+                            if (parentActivity != null) {
+                                val latestSubTasks = apiService.getSubTasks().filter { it.actionId == subTask.actionId }
+                                val allFinished = latestSubTasks.isNotEmpty() && latestSubTasks.all { it.status.lowercase() == "finished" }
+                                
+                                if (allFinished && parentActivity.actionStatus.lowercase() != "finished") {
+                                    apiService.updateActivity(parentActivity.copy(
+                                        actionStatus = "finished",
+                                        completionRate = "100%"
+                                    ))
+                                }
+                            }
+                            
                             refresh()
                             showSubTaskDialog = false
                         } catch (_: Exception) {
@@ -430,7 +454,7 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
                     singleLine = true,
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    leadingIcon = { Icon(Icons.Default.Info, null, tint = MutedBlue) },
+                    leadingIcon = { Icon(Icons.Default.Info, null, tint = MutedBlue ?: MutedBlue) },
                     trailingIcon = {
                         IconButton(onClick = { passwordVisible = !passwordVisible }) {
                             Icon(if (passwordVisible) Icons.Default.Info else Icons.Default.Lock, null)
@@ -596,8 +620,8 @@ fun CircularHaloProgress(
     color: Color,
     modifier: Modifier = Modifier
 ) {
-    Box(contentAlignment = Alignment.Center, modifier = modifier.size(140.dp)) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+    Box(contentAlignment = Alignment.Center, modifier = modifier.size(160.dp)) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(14.dp)) {
             val strokeWidth = 10.dp.toPx()
             // Background track
             drawArc(
@@ -625,9 +649,11 @@ fun CircularHaloProgress(
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = Color.Gray,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 8.dp)
             )
         }
     }
@@ -642,7 +668,7 @@ fun ActivityDashboard(activities: List<Activity>, statusList: List<String>) {
         modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 2f)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp).fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -661,7 +687,7 @@ fun ActivityDashboard(activities: List<Activity>, statusList: List<String>) {
                 )
             }
             
-            VerticalDivider(modifier = Modifier.height(60.dp).padding(horizontal = 16.dp), color = BorderGray)
+            VerticalDivider(modifier = Modifier.height(80.dp).padding(horizontal = 8.dp), color = BorderGray)
 
             CircularHaloProgress(
                 progress = 1f,
@@ -890,7 +916,7 @@ fun ActivityItem(
                             InfoLabel(Icons.Default.DateRange, "Target Date: ${activity.targetDate}")
                         }
 
-                        HorizontalDivider(Modifier.padding(vertical = 12.dp), color = BorderGray)
+                        HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -918,7 +944,7 @@ fun ActivityItem(
                         }
 
                         if (activity.actionResponse.isNotEmpty()) {
-                            HorizontalDivider(Modifier.padding(vertical = 12.dp), color = BorderGray)
+                            HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
                             Text(text = "ACTION RESPONSE", style = MaterialTheme.typography.labelLarge, color = Color.Gray, fontWeight = FontWeight.Bold)
                             Text(text = activity.actionResponse, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp), color = Color(0xFF34495E))
                         }
@@ -1074,7 +1100,7 @@ fun ActivityFormScreen(
                     value = targetDateState,
                     onValueChange = { targetDateState = it },
                     label = { Text("Target Date") },
-                    leadingIcon = { Icon(Icons.Default.DateRange, null, tint = MutedBlue) },
+                    leadingIcon = { Icon(Icons.Default.DateRange, null, tint = MutedBlue ?: MutedBlue) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp)
                 )
