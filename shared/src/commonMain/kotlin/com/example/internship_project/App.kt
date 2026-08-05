@@ -1094,8 +1094,13 @@ fun ActivityFormScreen(
     var subCategory2State by remember { mutableStateOf(activity?.subCategory2 ?: "") }
     var completionRateState by remember { mutableStateOf(activity?.completionRate ?: "0%") }
     var statusState by remember { mutableStateOf(activity?.actionStatus ?: statusList.firstOrNull().orEmpty()) }
-    var targetDateState by remember { mutableStateOf(activity?.targetDate ?: "") }
     var actionResponseState by remember { mutableStateOf(activity?.actionResponse ?: "") }
+
+    // Date State
+    val initialDate = activity?.targetDate?.split("/") ?: listOf("", "", "")
+    var selectedDay by remember { mutableStateOf(initialDate.getOrNull(0)?.padStart(2, '0') ?: "") }
+    var selectedMonth by remember { mutableStateOf(initialDate.getOrNull(1)?.padStart(2, '0') ?: "") }
+    var selectedYear by remember { mutableStateOf(initialDate.getOrNull(2) ?: "") }
 
     var staffExpanded by remember { mutableStateOf(false) }
     var statusExpanded by remember { mutableStateOf(false) }
@@ -1103,6 +1108,13 @@ fun ActivityFormScreen(
 
     var selectedTabIndex by remember { mutableStateOf(0) }
     val tabs = listOf("Action Information", "Action Details")
+
+    val dropdownColors = OutlinedTextFieldDefaults.colors(
+        unfocusedContainerColor = SoftGray,
+        focusedContainerColor = Color.White,
+        unfocusedBorderColor = Color.Transparent,
+        focusedBorderColor = MutedBlue
+    )
 
     Column(
         modifier = Modifier
@@ -1137,14 +1149,83 @@ fun ActivityFormScreen(
             if (selectedTabIndex == 0) {
                 Text("Information Overview", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
                 
-                OutlinedTextField(
-                    value = targetDateState,
-                    onValueChange = { targetDateState = it },
-                    label = { Text("Target Date") },
-                    leadingIcon = { Icon(Icons.Default.DateRange, null, tint = MutedBlue) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp)
-                )
+                // Date Dropdowns
+                Column {
+                    Text("Target Date", style = MaterialTheme.typography.labelMedium, color = MutedBlue, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Day Dropdown
+                        Box(modifier = Modifier.weight(1f)) {
+                            var dayExpanded by remember { mutableStateOf(false) }
+                            val mVal = selectedMonth.toIntOrNull() ?: 1
+                            val yVal = selectedYear.toIntOrNull() ?: 2024
+                            val maxDays = when(mVal) {
+                                2 -> if ((yVal % 4 == 0 && yVal % 100 != 0) || (yVal % 400 == 0)) 29 else 28
+                                4, 6, 9, 11 -> 30
+                                else -> 31
+                            }
+                            OutlinedTextField(
+                                value = selectedDay,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Day") },
+                                trailingIcon = { IconButton(onClick = { dayExpanded = true }) { Icon(Icons.Default.ArrowDropDown, null) } },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = dropdownColors
+                            )
+                            DropdownMenu(expanded = dayExpanded, onDismissRequest = { dayExpanded = false }, modifier = Modifier.background(Color.White)) {
+                                (1..maxDays).forEach { day ->
+                                    val dString = day.toString().padStart(2, '0')
+                                    DropdownMenuItem(text = { Text(dString) }, onClick = { selectedDay = dString; dayExpanded = false })
+                                }
+                            }
+                        }
+
+                        // Month Dropdown
+                        Box(modifier = Modifier.weight(1f)) {
+                            var monthExpanded by remember { mutableStateOf(false) }
+                            OutlinedTextField(
+                                value = selectedMonth,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Month") },
+                                trailingIcon = { IconButton(onClick = { monthExpanded = true }) { Icon(Icons.Default.ArrowDropDown, null) } },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = dropdownColors
+                            )
+                            DropdownMenu(expanded = monthExpanded, onDismissRequest = { monthExpanded = false }, modifier = Modifier.background(Color.White)) {
+                                (1..12).forEach { month ->
+                                    val mString = month.toString().padStart(2, '0')
+                                    DropdownMenuItem(text = { Text(mString) }, onClick = { selectedMonth = mString; monthExpanded = false })
+                                }
+                            }
+                        }
+
+                        // Year Dropdown
+                        Box(modifier = Modifier.weight(1.2f)) {
+                            var yearExpanded by remember { mutableStateOf(false) }
+                            OutlinedTextField(
+                                value = selectedYear,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Year") },
+                                trailingIcon = { IconButton(onClick = { yearExpanded = true }) { Icon(Icons.Default.ArrowDropDown, null) } },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = dropdownColors
+                            )
+                            DropdownMenu(expanded = yearExpanded, onDismissRequest = { yearExpanded = false }, modifier = Modifier.background(Color.White)) {
+                                (1995..2050).forEach { year ->
+                                    DropdownMenuItem(text = { Text(year.toString()) }, onClick = { selectedYear = year.toString(); yearExpanded = false })
+                                }
+                            }
+                        }
+                    }
+                }
 
                 OutlinedTextField(
                     value = descState,
@@ -1153,7 +1234,8 @@ fun ActivityFormScreen(
                     modifier = Modifier.fillMaxWidth(),
                     leadingIcon = { Icon(Icons.Default.Info, null, tint = MutedBlue) },
                     minLines = 5,
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    colors = dropdownColors
                 )
             } else {
                 Text("Core Details", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
@@ -1170,7 +1252,8 @@ fun ActivityFormScreen(
                             leadingIcon = { Icon(Icons.Default.Person, null, tint = MutedBlue) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp),
+                            colors = dropdownColors
                         )
                         ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }, modifier = Modifier.background(Color.White)) {
                             staffList.forEach { staff ->
@@ -1206,7 +1289,8 @@ fun ActivityFormScreen(
                             leadingIcon = { Icon(Icons.Default.Star, null, tint = MutedBlue) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp),
+                            colors = dropdownColors
                         )
                         ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }, modifier = Modifier.background(Color.White)) {
                             val displayStatuses = statusList.ifEmpty { listOf("assigned", "in progress", "finished") }
@@ -1241,7 +1325,8 @@ fun ActivityFormScreen(
                             label = { Text("Channel") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = channelExpanded) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp),
+                            colors = dropdownColors
                         )
                         ExposedDropdownMenu(expanded = channelExpanded, onDismissRequest = { channelExpanded = false }, modifier = Modifier.background(Color.White)) {
                             channelList.forEach { channel ->
@@ -1249,19 +1334,19 @@ fun ActivityFormScreen(
                             }
                         }
                     }
-                    OutlinedTextField(value = subChannelState, onValueChange = { subChannelState = it }, label = { Text("Sub-Channel") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp))
+                    OutlinedTextField(value = subChannelState, onValueChange = { subChannelState = it }, label = { Text("Sub-Channel") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
                 }
 
-                OutlinedTextField(value = categoryState, onValueChange = { categoryState = it }, label = { Text("Category") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
+                OutlinedTextField(value = categoryState, onValueChange = { categoryState = it }, label = { Text("Category") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
                 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedTextField(value = subCategoryState, onValueChange = { subCategoryState = it }, label = { Text("Sub-Category") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp))
-                    OutlinedTextField(value = subCategory2State, onValueChange = { subCategory2State = it }, label = { Text("Sub-Category 2") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp))
+                    OutlinedTextField(value = subCategoryState, onValueChange = { subCategoryState = it }, label = { Text("Sub-Category") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
+                    OutlinedTextField(value = subCategory2State, onValueChange = { subCategory2State = it }, label = { Text("Sub-Category 2") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
                 }
 
                 Text("Progress & Feedback", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
                 
-                OutlinedTextField(value = completionRateState, onValueChange = { completionRateState = it }, label = { Text("Progress (%)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
+                OutlinedTextField(value = completionRateState, onValueChange = { completionRateState = it }, label = { Text("Progress (%)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
 
                 OutlinedTextField(
                     value = actionResponseState,
@@ -1269,7 +1354,8 @@ fun ActivityFormScreen(
                     label = { Text("Action Response Detail") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 4,
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    colors = dropdownColors
                 )
             }
             
@@ -1280,7 +1366,7 @@ fun ActivityFormScreen(
             TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
             Button(
-                enabled = assignedToState.isNotEmpty(),
+                enabled = assignedToState.isNotEmpty() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(),
                 onClick = {
                     onConfirm(
                         Activity(
@@ -1294,7 +1380,7 @@ fun ActivityFormScreen(
                             subCategory2 = subCategory2State,
                             completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%",
                             actionStatus = statusState,
-                            targetDate = targetDateState,
+                            targetDate = "$selectedDay/$selectedMonth/$selectedYear",
                             actionResponse = actionResponseState,
                             subTasks = activity?.subTasks ?: emptyList()
                         )
@@ -1328,6 +1414,13 @@ fun SubTaskDialog(
     var staffExpanded by remember { mutableStateOf(false) }
     var statusExpanded by remember { mutableStateOf(false) }
 
+    val dropdownColors = OutlinedTextFieldDefaults.colors(
+        unfocusedContainerColor = SoftGray,
+        focusedContainerColor = Color.White,
+        unfocusedBorderColor = Color.Transparent,
+        focusedBorderColor = MutedBlue
+    )
+
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
@@ -1358,7 +1451,8 @@ fun SubTaskDialog(
                     onValueChange = { taskName = it },
                     label = { Text("Sub-Task Name") },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    colors = dropdownColors
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1368,7 +1462,8 @@ fun SubTaskDialog(
                             label = { Text("Assign To") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp),
+                            colors = dropdownColors
                         )
                         ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }, modifier = Modifier.background(Color.White)) {
                             staffList.forEach { staff ->
@@ -1383,7 +1478,8 @@ fun SubTaskDialog(
                             label = { Text("Status") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp),
+                            colors = dropdownColors
                         )
                         ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }, modifier = Modifier.background(Color.White)) {
                             val displayStatuses = statusList.ifEmpty { listOf("assigned", "in progress", "finished") }
@@ -1400,7 +1496,8 @@ fun SubTaskDialog(
                     label = { Text("Explanation / Instructions") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 4,
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    colors = dropdownColors
                 )
             }
         },
