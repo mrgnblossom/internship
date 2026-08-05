@@ -1087,7 +1087,7 @@ fun ActivityFormScreen(
 ) {
     var descState by remember { mutableStateOf(activity?.description ?: "") }
     var assignedToState by remember { mutableStateOf(activity?.assignedTo ?: emptyList()) }
-    var channelState by remember { mutableStateOf(activity?.channel ?: channelList.firstOrNull().orEmpty()) }
+    var channelState by remember { mutableStateOf(activity?.channel ?: "") }
     var subChannelState by remember { mutableStateOf(activity?.subChannel ?: "") }
     var categoryState by remember { mutableStateOf(activity?.category ?: "") }
     var subCategoryState by remember { mutableStateOf(activity?.subCategory ?: "") }
@@ -1427,7 +1427,7 @@ fun SubTaskDialog(
     onConfirm: (SubTask) -> Unit
 ) {
     var taskName by remember { mutableStateOf(subTask?.taskName ?: "") }
-    var assignedTo by remember { mutableStateOf(subTask?.assignedTo ?: staffList.firstOrNull().orEmpty()) }
+    var assignedTo by remember { mutableStateOf(subTask?.assignedTo ?: "") }
     var explanation by remember { mutableStateOf(subTask?.explanation ?: "") }
     var status by remember { mutableStateOf(subTask?.status ?: statusList.firstOrNull().orEmpty()) }
 
@@ -1469,7 +1469,7 @@ fun SubTaskDialog(
                 OutlinedTextField(
                     value = taskName,
                     onValueChange = { taskName = it },
-                    label = { Text("Sub-Task Name") },
+                    label = { Text("Sub-Task Name (Required)") },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
                     colors = dropdownColors
@@ -1479,7 +1479,7 @@ fun SubTaskDialog(
                     ExposedDropdownMenuBox(expanded = staffExpanded, onExpandedChange = { staffExpanded = it }, modifier = Modifier.weight(1f)) {
                         OutlinedTextField(
                             value = assignedTo, onValueChange = {}, readOnly = true,
-                            label = { Text("Assign To") },
+                            label = { Text("Assign To (Required)") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
                             shape = RoundedCornerShape(8.dp),
@@ -1523,6 +1523,7 @@ fun SubTaskDialog(
         },
         confirmButton = {
             Button(
+                enabled = assignedTo.isNotBlank() && taskName.isNotBlank(),
                 onClick = {
                     onConfirm(
                         SubTask(
