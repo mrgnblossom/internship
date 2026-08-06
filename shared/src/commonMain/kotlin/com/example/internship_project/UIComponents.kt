@@ -348,20 +348,57 @@ fun ActivityItem(activity: Activity, isExpanded: Boolean, onToggleExpansion: () 
                             InfoLabel(Icons.Default.DateRange, "Target Date: ${activity.targetDate}", if (isOverdueAction) Color(0xFFE74C3C) else if (isDueTodayAction) Color(0xFFD4AC0D) else Color.Gray)
                         }
                         HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            val currentTotalWeight = activity.subTasks.sumOf { it.weight }
-                            val canAddMore = currentTotalWeight < 4
-                            Text("SUB-TASKS", style = MaterialTheme.typography.labelLarge, color = Color.Gray, fontWeight = FontWeight.Bold)
-                            TextButton(
-                                onClick = { onAddSubTask(activity.actionNumber) },
-                                colors = ButtonDefaults.textButtonColors(contentColor = MutedBlue),
-                                enabled = canAddMore
+                        
+                        // Nested Sub-Tasks Block - Enhanced "Inner" Appearance with Connector Line
+                        Row(modifier = Modifier.fillMaxWidth().padding(start = 12.dp)) {
+                            // Visual Connector Line
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .padding(top = 12.dp, bottom = 24.dp)
+                                    .height(IntrinsicSize.Min)
+                                    .clip(CircleShape)
+                                    .background(BorderGray)
+                            )
+                            
+                            Spacer(Modifier.width(12.dp))
+                            
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                color = SoftGray.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(16.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray.copy(alpha = 0.5f))
                             ) {
-                                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
-                                Text(if (canAddMore) "Add" else "Full", fontSize = 12.sp)
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        val currentTotalWeight = activity.subTasks.sumOf { it.weight }
+                                        val canAddMore = currentTotalWeight < 4
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.AutoMirrored.Filled.List, null, modifier = Modifier.size(16.dp), tint = MutedBlue)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("SUB-TASKS", style = MaterialTheme.typography.labelLarge, color = MutedBlue, fontWeight = FontWeight.ExtraBold)
+                                        }
+                                        TextButton(
+                                            onClick = { onAddSubTask(activity.actionNumber) },
+                                            colors = ButtonDefaults.textButtonColors(contentColor = MutedBlue),
+                                            enabled = canAddMore
+                                        ) {
+                                            Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
+                                            Text(if (canAddMore) "Add New" else "Full", fontSize = 12.sp)
+                                        }
+                                    }
+                                    Spacer(Modifier.height(12.dp))
+                                    activity.subTasks.forEach { subTask -> 
+                                        SubTaskItem(subTask, { onEditSubTask(subTask) }, { onDeleteSubTask(subTask.subtaskId) })
+                                        Spacer(Modifier.height(8.dp)) 
+                                    }
+                                    if (activity.subTasks.isEmpty()) {
+                                        Text("No sub-tasks defined.", style = MaterialTheme.typography.bodySmall, color = Color.Gray, modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp), textAlign = TextAlign.Center)
+                                    }
+                                }
                             }
                         }
-                        activity.subTasks.forEach { subTask -> SubTaskItem(subTask, { onEditSubTask(subTask) }, { onDeleteSubTask(subTask.subtaskId) }); Spacer(Modifier.height(8.dp)) }
+                        
                         if (activity.actionResponse.isNotEmpty()) {
                             HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
                             Text("ACTION RESPONSE", style = MaterialTheme.typography.labelLarge, color = Color.Gray, fontWeight = FontWeight.Bold)
@@ -378,23 +415,43 @@ fun ActivityItem(activity: Activity, isExpanded: Boolean, onToggleExpansion: () 
 fun SubTaskItem(subTask: SubTask, onEdit: () -> Unit, onDelete: () -> Unit) {
     var showExplanation by remember { mutableStateOf(false) }
     val statusColor = Utils.getStatusColor(subTask.status)
-    Card(modifier = Modifier.fillMaxWidth().clickable { showExplanation = !showExplanation }, colors = CardDefaults.cardColors(containerColor = SoftGray), shape = RoundedCornerShape(8.dp)) {
-        Column(modifier = Modifier.padding(12.dp)) {
+    
+    // Distinct asymmetric shape
+    val subTaskShape = RoundedCornerShape(topStart = 4.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 24.dp)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable { showExplanation = !showExplanation },
+        color = Color.White,
+        shape = subTaskShape,
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(statusColor))
-                Spacer(Modifier.width(12.dp))
+                // Vertical Pill Status Indicator
+                Box(modifier = Modifier.width(5.dp).height(30.dp).clip(RoundedCornerShape(3.dp)).background(statusColor))
+                Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(subTask.taskName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = DarkBlueGray)
-                    Text("Lead: ${subTask.assignedTo} • Weight: ${subTask.weight} (${subTask.weight * 25}%)", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    Text(subTask.taskName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                        Icon(Icons.Default.Person, null, modifier = Modifier.size(12.dp), tint = Color.Gray)
+                        Spacer(Modifier.width(4.dp))
+                        Text(subTask.assignedTo, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                        Spacer(Modifier.width(12.dp))
+                        // Progress Badge
+                        Surface(color = SoftGray, shape = RoundedCornerShape(4.dp)) {
+                            Text("${subTask.weight * 25}%", modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = DarkBlueGray, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
                 Row {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Edit, null, tint = MutedBlue, modifier = Modifier.size(16.dp)) }
+                    IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Edit, null, tint = MutedBlue, modifier = Modifier.size(18.dp)) }
                     IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Delete, null, tint = Color(0xFFE74C3C), modifier = Modifier.size(16.dp)) }
                 }
             }
-            if (showExplanation) {
-                Text(subTask.explanation, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 8.dp, start = 22.dp), lineHeight = 16.sp, color = Color(0xFF34495E))
-                Text("STATUS: ${subTask.status.uppercase()}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp, start = 22.dp), color = statusColor, fontWeight = FontWeight.Bold)
+            if (showExplanation && subTask.explanation.isNotBlank()) {
+                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = BorderGray.copy(alpha = 0.5f))
+                Text(subTask.explanation, style = MaterialTheme.typography.bodySmall, color = Color(0xFF34495E), lineHeight = 18.sp)
+                Text("STATUS: ${subTask.status.uppercase()}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp), color = statusColor, fontWeight = FontWeight.Bold)
             }
         }
     }
