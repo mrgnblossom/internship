@@ -353,8 +353,17 @@ fun ActivityItem(activity: Activity, onEdit: (Activity) -> Unit, onDelete: (Acti
                         }
                         HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            val currentTotalWeight = activity.subTasks.sumOf { it.weight }
+                            val canAddMore = currentTotalWeight < 4
                             Text("SUB-TASKS", style = MaterialTheme.typography.labelLarge, color = Color.Gray, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { onAddSubTask(activity.actionNumber) }, colors = ButtonDefaults.textButtonColors(contentColor = MutedBlue)) { Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp)); Text("Add", fontSize = 12.sp) }
+                            TextButton(
+                                onClick = { onAddSubTask(activity.actionNumber) },
+                                colors = ButtonDefaults.textButtonColors(contentColor = MutedBlue),
+                                enabled = canAddMore
+                            ) {
+                                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
+                                Text(if (canAddMore) "Add" else "Full", fontSize = 12.sp)
+                            }
                         }
                         activity.subTasks.forEach { subTask -> SubTaskItem(subTask, { onEditSubTask(subTask) }, { onDeleteSubTask(subTask.subtaskId) }); Spacer(Modifier.height(8.dp)) }
                         if (activity.actionResponse.isNotEmpty()) {
@@ -518,12 +527,12 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SubTaskDialog(subTask: SubTask?, actionId: String, staffList: List<String>, statusList: List<String>, onDismiss: () -> Unit, onConfirm: (SubTask) -> Unit) {
+fun SubTaskDialog(subTask: SubTask?, actionId: String, staffList: List<String>, statusList: List<String>, availableWeight: Int, onDismiss: () -> Unit, onConfirm: (SubTask) -> Unit) {
     var taskName by remember { mutableStateOf(subTask?.taskName ?: "") }
     var assignedTo by remember { mutableStateOf(subTask?.assignedTo ?: "") }
     var explanation by remember { mutableStateOf(subTask?.explanation ?: "") }
     var status by remember { mutableStateOf(subTask?.status ?: statusList.firstOrNull().orEmpty()) }
-    var weight by remember { mutableStateOf(subTask?.weight ?: 1) }
+    var weight by remember { mutableStateOf(subTask?.weight ?: if (availableWeight >= 1) 1 else 0) }
 
     var staffExpanded by remember { mutableStateOf(false) }
     var statusExpanded by remember { mutableStateOf(false) }
@@ -549,12 +558,16 @@ fun SubTaskDialog(subTask: SubTask?, actionId: String, staffList: List<String>, 
                 }
                 ExposedDropdownMenuBox(expanded = weightExpanded, onExpandedChange = { weightExpanded = it }, modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(value = "Weight: $weight (${weight * 25}%)", onValueChange = {}, readOnly = true, label = { Text("Task Importance (Weight)") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = weightExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
-                    ExposedDropdownMenu(expanded = weightExpanded, onDismissRequest = { weightExpanded = false }, modifier = Modifier.background(Color.White)) { (1..4).forEach { w -> DropdownMenuItem(text = { Text("Weight: $w (${w * 25}%)") }, onClick = { weight = w; weightExpanded = false }) } }
+                    ExposedDropdownMenu(expanded = weightExpanded, onDismissRequest = { weightExpanded = false }, modifier = Modifier.background(Color.White)) { 
+                        (1..availableWeight).forEach { w -> 
+                            DropdownMenuItem(text = { Text("Weight: $w (${w * 25}%)") }, onClick = { weight = w; weightExpanded = false }) 
+                        } 
+                    }
                 }
                 OutlinedTextField(value = explanation, onValueChange = { explanation = it }, label = { Text("Explanation") }, modifier = Modifier.fillMaxWidth(), minLines = 4, shape = RoundedCornerShape(8.dp), colors = dropdownColors)
             }
         },
-        confirmButton = { Button(enabled = assignedTo.isNotBlank() && taskName.isNotBlank(), onClick = { onConfirm(SubTask(subtaskId = subTask?.subtaskId ?: "SUB-${actionId.substringAfter("ACT-")}-${(10..99).random()}", actionId = actionId, assignedTo = assignedTo, taskName = taskName, explanation = explanation, status = status, weight = weight)) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp)) { Text(if (subTask == null) "Create Sub-Task" else "Save Changes") } },
+        confirmButton = { Button(enabled = assignedTo.isNotBlank() && taskName.isNotBlank() && weight > 0, onClick = { onConfirm(SubTask(subtaskId = subTask?.subtaskId ?: "SUB-${actionId.substringAfter("ACT-")}-${(10..99).random()}", actionId = actionId, assignedTo = assignedTo, taskName = taskName, explanation = explanation, status = status, weight = weight)) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp)) { Text(if (subTask == null) "Create Sub-Task" else "Save Changes") } },
         dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") } }, containerColor = Color.White, shape = RoundedCornerShape(12.dp)
     )
 }

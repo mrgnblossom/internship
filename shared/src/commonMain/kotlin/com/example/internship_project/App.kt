@@ -211,11 +211,17 @@ fun App() {
         }
 
         if (viewModel.showSubTaskDialog) {
+            val parentActivity = viewModel.activities.find { it.actionNumber == viewModel.parentActionId }
+            val currentTotalWeight = parentActivity?.subTasks?.sumOf { it.weight } ?: 0
+            val editingWeight = viewModel.editingSubTask?.weight ?: 0
+            val availableWeight = 4 - (currentTotalWeight - editingWeight)
+
             SubTaskDialog(
                 subTask = viewModel.editingSubTask,
                 actionId = viewModel.parentActionId,
                 staffList = viewModel.staffList,
                 statusList = viewModel.statusList,
+                availableWeight = availableWeight,
                 onDismiss = { viewModel.showSubTaskDialog = false },
                 onConfirm = { sub: SubTask -> viewModel.addOrUpdateSubTask(sub) }
             )
