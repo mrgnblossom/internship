@@ -76,6 +76,11 @@ fun App() {
                             }
                         },
                         actions = {
+                            if (viewModel.currentScreen == Screen.Dashboard) {
+                                IconButton(onClick = { viewModel.refresh() }) {
+                                    Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                                }
+                            }
                             IconButton(onClick = { viewModel.logout() }) {
                                 Icon(if (viewModel.currentUser != null) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.AccountCircle, contentDescription = "Auth Action")
                             }
