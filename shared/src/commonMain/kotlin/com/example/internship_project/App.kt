@@ -119,7 +119,8 @@ fun App() {
         var activities by remember { mutableStateOf<List<Activity>>(emptyList()) }
         var staffList by remember { mutableStateOf<List<String>>(emptyList()) }
         var statusList by remember { mutableStateOf<List<String>>(emptyList()) }
-        var channelList by remember { mutableStateOf<List<String>>(emptyList()) }
+        var channelList by remember { mutableStateOf<List<Channel>>(emptyList()) }
+        var subChannelList by remember { mutableStateOf<List<SubChannel>>(emptyList()) }
         var userCredentials by remember { mutableStateOf<List<User>>(emptyList()) }
         var isLoading by remember { mutableStateOf(true) }
         var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -135,6 +136,7 @@ fun App() {
         var selectedStaff by remember { mutableStateOf("All") }
         var selectedPriority by remember { mutableStateOf("All") }
         var selectedChannel by remember { mutableStateOf("All") }
+        var selectedSubChannel by remember { mutableStateOf("All") }
         var showMyActionsOnly by remember { mutableStateOf(false) }
         var selectedSortOrder by remember { mutableStateOf("Lately Added") }
         
@@ -151,7 +153,8 @@ fun App() {
                     val fetchedSubTasks = apiService.getSubTasks()
                     val fetchedStaff = apiService.getStaff()
                     val fetchedStatus = apiService.getStatusList()
-                    val fetchedChannels = apiService.getChannels()
+                    val fetchedChannels = apiService.getChannelsFull()
+                    val fetchedSubChannels = apiService.getSubChannels()
                     val fetchedPriorities = apiService.getPriorities()
                     
                     activities = fetchedActivities.map { activity ->
@@ -166,6 +169,7 @@ fun App() {
                     staffList = fetchedStaff
                     statusList = fetchedStatus
                     channelList = fetchedChannels
+                    subChannelList = fetchedSubChannels
                     errorMessage = null
                 } catch (e: Exception) {
                     errorMessage = e.message ?: "Failed to fetch data"
@@ -198,6 +202,7 @@ fun App() {
             
             val matchesStaff = showMyActionsOnly || selectedStaff == "All" || activity.assignedTo.any { it.equals(selectedStaff, ignoreCase = true) }
             val matchesChannel = showMyActionsOnly || selectedChannel == "All" || activity.channel.equals(selectedChannel, ignoreCase = true)
+            val matchesSubChannel = showMyActionsOnly || selectedSubChannel == "All" || activity.subChannel.equals(selectedSubChannel, ignoreCase = true)
             val matchesPriority = selectedPriority == "All" || activity.priority == selectedPriority
             
             val matchesMyActions = !showMyActionsOnly || (currentUser != null && (
@@ -205,7 +210,7 @@ fun App() {
                 activity.subTasks.any { it.assignedTo.equals(currentUser?.name, ignoreCase = true) }
             ))
             
-            matchesSearch && matchesStaff && matchesChannel && matchesPriority && matchesMyActions
+            matchesSearch && matchesStaff && matchesChannel && matchesSubChannel && matchesPriority && matchesMyActions
         }
 
         // 2. Display Filter: Further filter by the specific Status selected (All, Overdue, etc.)
@@ -288,9 +293,15 @@ fun App() {
                             Row(modifier = Modifier.fillMaxSize()) {
                                 // Sidebar
                                 ChannelSidebar(
-                                    channels = listOf("All") + channelList,
+                                    channels = channelList,
                                     selectedChannel = selectedChannel,
-                                    onChannelSelect = { selectedChannel = it },
+                                    onChannelSelect = { 
+                                        selectedChannel = if (selectedChannel == it) "All" else it
+                                        selectedSubChannel = "All" // Reset sub-channel when channel changes
+                                    },
+                                    subChannels = subChannelList,
+                                    selectedSubChannel = selectedSubChannel,
+                                    onSubChannelSelect = { selectedSubChannel = it },
                                     showMyActionsOnly = showMyActionsOnly,
                                     onMyActionsToggle = { 
                                         if (currentUser != null) {
@@ -298,6 +309,7 @@ fun App() {
                                             // Fix: Reset department and staff filters when switching to personal actions
                                             if (it) {
                                                 selectedChannel = "All"
+                                                selectedSubChannel = "All"
                                                 selectedStaff = "All"
                                                 selectedPriority = "All"
                                             }
@@ -337,6 +349,8 @@ fun App() {
                                             selectedStatus = "All"
                                             selectedStaff = "All"
                                             selectedPriority = "All"
+                                            selectedChannel = "All"
+                                            selectedSubChannel = "All"
                                             showMyActionsOnly = false
                                             selectedSortOrder = "Lately Added"
                                         }
@@ -426,6 +440,7 @@ fun App() {
                                 staffList = staffList,
                                 statusList = statusList,
                                 channelList = channelList,
+                                subChannelList = subChannelList,
                                 onBack = { currentScreen = Screen.Dashboard },
                                 onConfirm = { activityData ->
                                     scope.launch {
@@ -634,9 +649,12 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
 
 @Composable
 fun ChannelSidebar(
-    channels: List<String>,
+    channels: List<Channel>,
     selectedChannel: String,
     onChannelSelect: (String) -> Unit,
+    subChannels: List<SubChannel>,
+    selectedSubChannel: String,
+    onSubChannelSelect: (String) -> Unit,
     showMyActionsOnly: Boolean,
     onMyActionsToggle: (Boolean) -> Unit,
     selectedStatus: String,
@@ -645,7 +663,7 @@ fun ChannelSidebar(
     isGuest: Boolean = false
 ) {
     Surface(
-        modifier = Modifier.width(240.dp).fillMaxHeight(),
+        modifier = Modifier.width(260.dp).fillMaxHeight(),
         color = Color.White,
         tonalElevation = 1.dp
     ) {
@@ -740,28 +758,52 @@ fun ChannelSidebar(
             )
             
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                // All Channels option
+                ChannelItem(
+                    name = "All",
+                    isSelected = selectedChannel == "All" && !showMyActionsOnly,
+                    onClick = { 
+                        onChannelSelect("All")
+                        onMyActionsToggle(false)
+                    }
+                )
+
                 channels.forEach { channel ->
-                    val isSelected = selectedChannel == channel && !showMyActionsOnly
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { 
-                                onChannelSelect(channel)
+                    val isSelected = selectedChannel == channel.name && !showMyActionsOnly
+                    
+                    Column {
+                        ChannelItem(
+                            name = channel.name,
+                            isSelected = isSelected,
+                            onClick = { 
+                                onChannelSelect(channel.name)
                                 onMyActionsToggle(false)
-                            },
-                        color = if (isSelected) MutedBlue else Color.Transparent,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = channel,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (isSelected) Color.White else DarkBlueGray,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            }
                         )
+                        
+                        // Show Sub-Channels if this channel is selected
+                        AnimatedVisibility(visible = isSelected) {
+                            Column(modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp)) {
+                                val relevantSubChannels = subChannels.filter { it.channelId == channel.id }
+                                
+                                SubChannelFilterItem(
+                                    name = "All Sub-Channels",
+                                    isSelected = selectedSubChannel == "All",
+                                    onClick = { onSubChannelSelect("All") }
+                                )
+                                
+                                relevantSubChannels.forEach { sub ->
+                                    SubChannelFilterItem(
+                                        name = sub.name,
+                                        isSelected = selectedSubChannel == sub.name,
+                                        onClick = { onSubChannelSelect(sub.name) }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -780,6 +822,55 @@ fun ChannelSidebar(
                 Spacer(Modifier.width(8.dp))
                 Text("New Action", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
+        }
+    }
+}
+
+@Composable
+fun ChannelItem(name: String, isSelected: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        color = if (isSelected) MutedBlue else Color.Transparent,
+        shape = RoundedCornerShape(8.dp)
+    ) {
+        Text(
+            text = name,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (isSelected) Color.White else DarkBlueGray,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+fun SubChannelFilterItem(name: String, isSelected: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        color = if (isSelected) MutedBlue.copy(alpha = 0.1f) else Color.Transparent,
+        shape = RoundedCornerShape(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(if (isSelected) MutedBlue else Color.LightGray)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (isSelected) MutedBlue else Color.Gray,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+            )
         }
     }
 }
@@ -1411,7 +1502,8 @@ fun ActivityFormScreen(
     activity: Activity?,
     staffList: List<String>,
     statusList: List<String>,
-    channelList: List<String>,
+    channelList: List<Channel>,
+    subChannelList: List<SubChannel>,
     onBack: () -> Unit,
     onConfirm: (Activity) -> Unit
 ) {
@@ -1451,6 +1543,7 @@ fun ActivityFormScreen(
     var staffExpanded by remember { mutableStateOf(false) }
     var statusExpanded by remember { mutableStateOf(false) }
     var channelExpanded by remember { mutableStateOf(false) }
+    var subChannelExpanded by remember { mutableStateOf(false) }
     var priorityExpanded by remember { mutableStateOf(false) }
 
     var selectedTabIndex by remember { mutableStateOf(0) }
@@ -1463,6 +1556,16 @@ fun ActivityFormScreen(
         focusedBorderColor = MutedBlue
     )
 
+    // Filtered sub-channels based on selected channel
+    val filteredSubChannels = remember(channelState, subChannelList) {
+        val currentChannelObj = channelList.find { it.name == channelState }
+        if (currentChannelObj != null) {
+            subChannelList.filter { it.channelId == currentChannelObj.id }
+        } else {
+            emptyList()
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1471,6 +1574,46 @@ fun ActivityFormScreen(
             .graphicsLayer(shadowElevation = 2f)
             .padding(16.dp)
     ) {
+        // TOP HEADER: Action ID / Title
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = if (activity != null) "Action ID: ${activity.actionNumber}" else "New Action Profile",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = DarkBlueGray
+                )
+                if (activity == null) {
+                    Text(
+                        text = "ID will be auto-generated upon saving",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.Gray
+                    )
+                }
+            }
+            
+            if (activity != null) {
+                Surface(
+                    color = getStatusColor(statusState).copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Text(
+                        text = statusState.uppercase(),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = getStatusColor(statusState),
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+        }
+        
+        HorizontalDivider(color = BorderGray, modifier = Modifier.padding(bottom = 16.dp))
+
         TabRow(
             selectedTabIndex = selectedTabIndex, 
             modifier = Modifier.padding(bottom = 24.dp),
@@ -1707,11 +1850,58 @@ fun ActivityFormScreen(
                         )
                         ExposedDropdownMenu(expanded = channelExpanded, onDismissRequest = { channelExpanded = false }, modifier = Modifier.background(Color.White)) {
                             channelList.forEach { channel ->
-                                DropdownMenuItem(text = { Text(channel) }, onClick = { channelState = channel; channelExpanded = false })
+                                DropdownMenuItem(
+                                    text = { Text(channel.name) }, 
+                                    onClick = { 
+                                        channelState = channel.name
+                                        subChannelState = "" // Reset sub-channel when channel changes
+                                        channelExpanded = false 
+                                    }
+                                )
                             }
                         }
                     }
-                    OutlinedTextField(value = subChannelState, onValueChange = { subChannelState = it }, label = { Text("Sub-Channel") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
+
+                    // Dependent Sub-Channel Dropdown
+                    ExposedDropdownMenuBox(
+                        expanded = subChannelExpanded, 
+                        onExpandedChange = { subChannelExpanded = it },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = subChannelState, 
+                            onValueChange = {}, 
+                            readOnly = true,
+                            label = { Text("Sub-Channel") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subChannelExpanded) },
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = dropdownColors,
+                            placeholder = { if (channelState.isBlank()) Text("Select channel first") }
+                        )
+                        ExposedDropdownMenu(
+                            expanded = subChannelExpanded, 
+                            onDismissRequest = { subChannelExpanded = false }, 
+                            modifier = Modifier.background(Color.White)
+                        ) {
+                            if (filteredSubChannels.isEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text(if (channelState.isBlank()) "Select channel first" else "No sub-channels available", color = Color.Gray, fontSize = 12.sp) },
+                                    onClick = { subChannelExpanded = false }
+                                )
+                            } else {
+                                filteredSubChannels.forEach { sub ->
+                                    DropdownMenuItem(
+                                        text = { Text(sub.name) }, 
+                                        onClick = { 
+                                            subChannelState = sub.name
+                                            subChannelExpanded = false 
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 OutlinedTextField(value = categoryState, onValueChange = { categoryState = it }, label = { Text("Category") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)

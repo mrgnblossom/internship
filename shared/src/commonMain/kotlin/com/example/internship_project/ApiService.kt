@@ -32,6 +32,7 @@ class ApiService {
     private val statusUrl = "http://localhost:3001/status"
     private val subTasksUrl = "http://localhost:3001/subtasks"
     private val channelsUrl = "http://localhost:3001/channels"
+    private val subChannelsUrl = "http://localhost:3001/sub_channels"
     private val credentialsUrl = "http://localhost:3001/credentials"
     private val priorityUrl = "http://localhost:3001/priority"
 
@@ -124,6 +125,10 @@ class ApiService {
     }
 
     suspend fun getChannels(): List<String> {
+        return getChannelsFull().map { it.name }
+    }
+
+    suspend fun getChannelsFull(): List<Channel> {
         val response = try { client.get(channelsUrl) } catch (e: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
@@ -131,9 +136,28 @@ class ApiService {
         return try {
             val element = json.parseToJsonElement(bodyString)
             if (element is JsonObject && element.containsKey("channels")) {
-                json.decodeFromJsonElement<List<String>>(element["channels"]!!)
+                json.decodeFromJsonElement<List<Channel>>(element["channels"]!!)
             } else if (element is JsonArray) {
-                json.decodeFromJsonElement<List<String>>(element)
+                json.decodeFromJsonElement<List<Channel>>(element)
+            } else {
+                emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun getSubChannels(): List<SubChannel> {
+        val response = try { client.get(subChannelsUrl) } catch (e: Exception) { return emptyList() }
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
+
+        return try {
+            val element = json.parseToJsonElement(bodyString)
+            if (element is JsonObject && element.containsKey("sub_channels")) {
+                json.decodeFromJsonElement<List<SubChannel>>(element["sub_channels"]!!)
+            } else if (element is JsonArray) {
+                json.decodeFromJsonElement<List<SubChannel>>(element)
             } else {
                 emptyList()
             }

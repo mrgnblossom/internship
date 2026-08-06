@@ -108,6 +108,25 @@ data class SubTaskResponse(
 )
 
 @Serializable
+data class Channel(
+    val id: Int,
+    val name: String
+)
+
+@Serializable
+data class SubChannel(
+    val id: Int,
+    val channelId: Int,
+    val name: String
+)
+
+@Serializable
 data class ChannelResponse(
-    val channels: List<String>
+    val channels: List<Channel>
+)
+
+@Serializable
+data class SubChannelResponse(
+    @SerialName("sub_channels")
+    val subChannels: List<SubChannel>
 )
