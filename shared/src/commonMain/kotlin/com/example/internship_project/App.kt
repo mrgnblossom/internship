@@ -13,7 +13,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -36,6 +37,7 @@ fun App() {
         val apiService = remember { ApiService() }
         val scope = rememberCoroutineScope()
         val viewModel = remember { AppViewModel(apiService, scope) }
+        val listState = rememberLazyListState()
 
         if (viewModel.currentScreen == Screen.Login) {
             LoginScreen(
@@ -91,6 +93,19 @@ fun App() {
                 Box(modifier = Modifier.padding(padding)) {
                     when (viewModel.currentScreen) {
                         Screen.Dashboard -> {
+                            val filteredActivities = viewModel.getFilteredActivities()
+                            
+                            // Scroll to last edited action
+                            LaunchedEffect(viewModel.lastEditedActionId, filteredActivities) {
+                                viewModel.lastEditedActionId?.let { id ->
+                                    val index = filteredActivities.indexOfFirst { it.actionNumber == id }
+                                    if (index >= 0) {
+                                        listState.animateScrollToItem(index)
+                                    }
+                                    viewModel.lastEditedActionId = null
+                                }
+                            }
+
                             Row(modifier = Modifier.fillMaxSize()) {
                                 ChannelSidebar(
                                     channels = viewModel.channelList,
@@ -154,7 +169,6 @@ fun App() {
                                         }
                                     )
 
-                                    val filteredActivities = viewModel.getFilteredActivities()
                                     if (filteredActivities.isEmpty()) {
                                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                             Text(
@@ -163,13 +177,19 @@ fun App() {
                                         }
                                     } else {
                                         LazyColumn(
+                                            state = listState,
                                             modifier = Modifier.weight(1f),
                                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            items(filteredActivities) { activity ->
+                                            itemsIndexed(
+                                                items = filteredActivities,
+                                                key = { _, activity -> activity.actionNumber }
+                                            ) { _, activity ->
                                                 ActivityItem(
                                                     activity = activity,
+                                                    isExpanded = viewModel.expandedActionId == activity.actionNumber,
+                                                    onToggleExpansion = { viewModel.toggleExpansion(activity.actionNumber) },
                                                     onEdit = { act: Activity ->
                                                         viewModel.editingActivity = act
                                                         viewModel.currentScreen = Screen.ActivityForm

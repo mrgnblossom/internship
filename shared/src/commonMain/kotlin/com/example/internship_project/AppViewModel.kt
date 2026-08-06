@@ -40,6 +40,10 @@ class AppViewModel(
     var showMyActionsOnly by mutableStateOf(false)
     var selectedSortOrder by mutableStateOf("Lately Added")
 
+    // UI Persistence States
+    var expandedActionId by mutableStateOf<String?>(null)
+    var lastEditedActionId by mutableStateOf<String?>(null)
+
     // SubTask States
     var showSubTaskDialog by mutableStateOf(false)
     var editingSubTask by mutableStateOf<SubTask?>(null)
@@ -108,7 +112,7 @@ class AppViewModel(
     fun addOrUpdateActivity(activityData: Activity) {
         scope.launch {
             try {
-                if (editingActivity == null) {
+                val actionId = if (editingActivity == null) {
                     val nextNum = activities
                         .mapNotNull {
                             it.actionNumber.substringAfter("ACT-")
@@ -116,8 +120,10 @@ class AppViewModel(
                                 .toIntOrNull()
                         }
                         .maxOrNull() ?: 1000
-                    val newActivity = activityData.copy(actionNumber = "ACT-${nextNum + 1}")
+                    val nextId = "ACT-${nextNum + 1}"
+                    val newActivity = activityData.copy(actionNumber = nextId)
                     apiService.addActivity(newActivity)
+                    nextId
                 } else {
                     apiService.updateActivity(activityData)
 
@@ -128,7 +134,13 @@ class AppViewModel(
                             }
                         }
                     }
+                    activityData.actionNumber
                 }
+                
+                // Keep this row expanded and tracked
+                expandedActionId = actionId
+                lastEditedActionId = actionId
+                
                 refresh()
                 currentScreen = Screen.Dashboard
             } catch (e: Exception) {
@@ -141,6 +153,7 @@ class AppViewModel(
         scope.launch {
             try {
                 apiService.deleteActivity(actionNumber)
+                if (expandedActionId == actionNumber) expandedActionId = null
                 refresh()
             } catch (e: Exception) {
                 refresh()
@@ -221,6 +234,10 @@ class AppViewModel(
         selectedSubChannel = "All"
         showMyActionsOnly = false
         selectedSortOrder = "Lately Added"
+    }
+
+    fun toggleExpansion(actionNumber: String) {
+        expandedActionId = if (expandedActionId == actionNumber) null else actionNumber
     }
 
     fun getFilteredActivities(): List<Activity> {

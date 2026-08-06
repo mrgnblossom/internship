@@ -6,15 +6,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -302,8 +299,7 @@ fun FilterDropdown(label: String, selected: String, options: List<String>, onSel
 }
 
 @Composable
-fun ActivityItem(activity: Activity, onEdit: (Activity) -> Unit, onDelete: (Activity) -> Unit, onAddSubTask: (String) -> Unit, onEditSubTask: (SubTask) -> Unit, onDeleteSubTask: (String) -> Unit) {
-    var isExpanded by remember { mutableStateOf(false) }
+fun ActivityItem(activity: Activity, isExpanded: Boolean, onToggleExpansion: () -> Unit, onEdit: (Activity) -> Unit, onDelete: (Activity) -> Unit, onAddSubTask: (String) -> Unit, onEditSubTask: (SubTask) -> Unit, onDeleteSubTask: (String) -> Unit) {
     val rotationState by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f)
     val statusColor = Utils.getStatusColor(activity.actionStatus)
     val isOverdueAction = remember(activity.targetDate, activity.actionStatus) { activity.actionStatus.lowercase() != "finished" && Utils.isOverdue(activity.targetDate) }
@@ -311,7 +307,7 @@ fun ActivityItem(activity: Activity, onEdit: (Activity) -> Unit, onDelete: (Acti
     val priorityColor = when(activity.priority) { "High" -> Color(0xFFE67E22); "Low" -> Color(0xFF95A5A6); else -> MutedBlue }
 
     Card(
-        modifier = Modifier.fillMaxWidth().then(if (activity.priority == "High" && activity.actionStatus.lowercase() != "finished") Modifier.background(Color(0xFFE67E22).copy(alpha = 0.05f), RoundedCornerShape(12.dp)) else Modifier).clickable { isExpanded = !isExpanded },
+        modifier = Modifier.fillMaxWidth().then(if (activity.priority == "High" && activity.actionStatus.lowercase() != "finished") Modifier.background(Color(0xFFE67E22).copy(alpha = 0.05f), RoundedCornerShape(12.dp)) else Modifier).clickable { onToggleExpansion() },
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp), shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
         Row(modifier = Modifier.height(IntrinsicSize.Max)) {
