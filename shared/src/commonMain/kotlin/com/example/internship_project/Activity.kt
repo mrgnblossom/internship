@@ -7,6 +7,12 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.*
 
+enum class Screen {
+    Login,
+    Dashboard,
+    ActivityForm
+}
+
 /**
  * A custom serializer that automatically converts a single JSON element into a list.
  * This handles cases where the backend returns a single string instead of an array.
@@ -77,7 +83,8 @@ data class SubTask(
     val taskName: String,
     val explanation: String,
     val status: String,
-    val channel: String = "" 
+    val channel: String = "",
+    val weight: Int = 1
 )
 
 @Serializable
