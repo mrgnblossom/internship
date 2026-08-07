@@ -65,4 +65,30 @@ object Utils {
             else -> Color(0xFFBDC3C7)
         }
     }
+
+    /**
+     * Converts a list of activities to a CSV string.
+     * Maps the 'lastUpdatedBy' ID back to a User name if possible.
+     */
+    fun convertToCSV(activities: List<Activity>, users: List<User>): String {
+        val header = "Action Number,Assigned To,Description,Channel,Sub-Channel,Category,Sub-Category,Completion Rate,Status,Target Date,Priority,Last Updated By\n"
+        val rows = activities.joinToString("\n") { activity ->
+            val updaterName = users.find { it.staffId == activity.lastUpdatedBy }?.name ?: activity.lastUpdatedBy
+            listOf(
+                activity.actionNumber,
+                "\"${activity.assignedTo.joinToString(", ")}\"",
+                "\"${activity.description.replace("\"", "\"\"")}\"",
+                activity.channel,
+                activity.subChannel,
+                activity.category,
+                activity.subCategory,
+                activity.completionRate,
+                activity.actionStatus,
+                activity.targetDate,
+                activity.priority,
+                "\"$updaterName\""
+            ).joinToString(",")
+        }
+        return header + rows
+    }
 }

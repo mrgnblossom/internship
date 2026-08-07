@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,6 +39,7 @@ fun App() {
         val scope = rememberCoroutineScope()
         val viewModel = remember { AppViewModel(apiService, scope) }
         val listState = rememberLazyListState()
+        val snackbarHostState = remember { SnackbarHostState() }
 
         if (viewModel.currentScreen == Screen.Login) {
             LoginScreen(
@@ -52,6 +54,7 @@ fun App() {
         } else {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
                     TopAppBar(
                         title = { 
@@ -77,6 +80,18 @@ fun App() {
                         },
                         actions = {
                             if (viewModel.currentScreen == Screen.Dashboard) {
+                                // Export Button
+                                IconButton(onClick = {
+                                    val filtered = viewModel.getFilteredActivities()
+                                    val csvContent = Utils.convertToCSV(filtered, viewModel.userCredentials)
+                                    // This will now open a Save Dialog on Desktop
+                                    getPlatform().saveFile("exported_actions.csv", csvContent)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Export process initiated")
+                                    }
+                                }) {
+                                    Icon(Icons.Default.Share, contentDescription = "Export filtered records to CSV")
+                                }
                                 IconButton(onClick = { viewModel.refresh() }) {
                                     Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                                 }
