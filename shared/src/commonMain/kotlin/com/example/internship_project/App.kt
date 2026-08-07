@@ -100,6 +100,13 @@ fun App() {
                         Screen.Dashboard -> {
                             val filteredActivities = viewModel.getFilteredActivities()
                             
+                            // Scroll to top when sorting changes
+                            LaunchedEffect(viewModel.selectedSortOrder) {
+                                if (filteredActivities.isNotEmpty()) {
+                                    listState.animateScrollToItem(0)
+                                }
+                            }
+
                             // Scroll to last edited action
                             LaunchedEffect(viewModel.lastEditedActionId, filteredActivities) {
                                 viewModel.lastEditedActionId?.let { id ->

@@ -264,10 +264,12 @@ class AppViewModel(
                 else -> activity.actionStatus.equals(selectedStatus, ignoreCase = true)
             }
         }.sortedWith { a1, a2 ->
+            val n1 = a1.actionNumber.substringAfter("ACT-").substringBefore("-").toIntOrNull() ?: 0
+            val n2 = a2.actionNumber.substringAfter("ACT-").substringBefore("-").toIntOrNull() ?: 0
             if (selectedSortOrder == "Lately Added") {
-                a2.actionNumber.compareTo(a1.actionNumber)
+                n2.compareTo(n1)
             } else {
-                a1.actionNumber.compareTo(a2.actionNumber)
+                n1.compareTo(n2)
             }
         }
     }
