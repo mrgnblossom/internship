@@ -67,6 +67,10 @@ data class Activity(
     // Priority System
     val priority: String = "Medium",
     
+    // Auditing System
+    @SerialName("last_updated_by")
+    val lastUpdatedBy: String = "",
+
     // Calculated locally after fetching sub-tasks
     val subTasks: List<SubTask> = emptyList()
 )

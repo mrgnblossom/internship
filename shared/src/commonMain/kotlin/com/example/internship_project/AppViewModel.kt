@@ -122,6 +122,10 @@ class AppViewModel(
     fun addOrUpdateActivity(activityData: Activity) {
         scope.launch {
             try {
+                val activityWithAudit = activityData.copy(
+                    lastUpdatedBy = currentUser?.staffId ?: "Unknown"
+                )
+                
                 val actionId = if (editingActivity == null) {
                     val nextNum = activities
                         .mapNotNull {
@@ -131,20 +135,20 @@ class AppViewModel(
                         }
                         .maxOrNull() ?: 1000
                     val nextId = "ACT-${nextNum + 1}"
-                    val newActivity = activityData.copy(actionNumber = nextId)
+                    val newActivity = activityWithAudit.copy(actionNumber = nextId)
                     apiService.addActivity(newActivity)
                     nextId
                 } else {
-                    apiService.updateActivity(activityData)
+                    apiService.updateActivity(activityWithAudit)
 
-                    if (activityData.actionStatus.lowercase() == "finished") {
-                        activityData.subTasks.forEach { subTask ->
+                    if (activityWithAudit.actionStatus.lowercase() == "finished") {
+                        activityWithAudit.subTasks.forEach { subTask ->
                             if (subTask.status.lowercase() != "finished") {
                                 apiService.updateSubTask(subTask.copy(status = "finished"))
                             }
                         }
                     }
-                    activityData.actionNumber
+                    activityWithAudit.actionNumber
                 }
                 
                 // Keep this row expanded and tracked
@@ -191,7 +195,10 @@ class AppViewModel(
                     val newRate = Utils.calculateCompletionRate(latestSubTasks)
                     val allFinished = latestSubTasks.isNotEmpty() && latestSubTasks.all { it.status.lowercase() == "finished" }
 
-                    var updatedParent = parentActivity.copy(completionRate = newRate)
+                    var updatedParent = parentActivity.copy(
+                        completionRate = newRate,
+                        lastUpdatedBy = currentUser?.staffId ?: "Unknown"
+                    )
 
                     if (allFinished) {
                         if (parentActivity.actionStatus.lowercase() != "finished") {
@@ -226,7 +233,10 @@ class AppViewModel(
                         it.actionId.trim().equals(parentActivity.actionNumber.trim(), ignoreCase = true)
                     }
                     val newRate = Utils.calculateCompletionRate(remainingSubTasks)
-                    apiService.updateActivity(parentActivity.copy(completionRate = newRate))
+                    apiService.updateActivity(parentActivity.copy(
+                        completionRate = newRate,
+                        lastUpdatedBy = currentUser?.staffId ?: "Unknown"
+                    ))
                 }
                 refresh()
             } catch (e: Exception) {

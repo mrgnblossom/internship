@@ -213,6 +213,7 @@ fun App() {
                                             ) { _, activity ->
                                                 ActivityItem(
                                                     activity = activity,
+                                                    users = viewModel.userCredentials,
                                                     isExpanded = viewModel.expandedActionId == activity.actionNumber,
                                                     onToggleExpansion = { viewModel.toggleExpansion(activity.actionNumber) },
                                                     onEdit = { act: Activity ->

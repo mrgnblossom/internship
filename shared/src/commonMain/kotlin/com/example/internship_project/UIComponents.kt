@@ -324,7 +324,7 @@ fun FilterDropdown(label: String, selected: String, options: List<String>, onSel
 }
 
 @Composable
-fun ActivityItem(activity: Activity, isExpanded: Boolean, onToggleExpansion: () -> Unit, onEdit: (Activity) -> Unit, onDelete: (Activity) -> Unit, onAddSubTask: (String) -> Unit, onEditSubTask: (SubTask) -> Unit, onDeleteSubTask: (String) -> Unit) {
+fun ActivityItem(activity: Activity, users: List<User>, isExpanded: Boolean, onToggleExpansion: () -> Unit, onEdit: (Activity) -> Unit, onDelete: (Activity) -> Unit, onAddSubTask: (String) -> Unit, onEditSubTask: (SubTask) -> Unit, onDeleteSubTask: (String) -> Unit) {
     val rotationState by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f)
     val statusColor = Utils.getStatusColor(activity.actionStatus)
     val isOverdueAction = remember(activity.targetDate, activity.actionStatus) { activity.actionStatus.lowercase() != "finished" && Utils.isOverdue(activity.targetDate) }
@@ -371,6 +371,10 @@ fun ActivityItem(activity: Activity, isExpanded: Boolean, onToggleExpansion: () 
                             InfoLabel(Icons.Default.Info, "Channel: ${activity.channel} (${activity.subChannel})")
                             InfoLabel(Icons.AutoMirrored.Filled.List, "Category: ${activity.category} > ${activity.subCategory}")
                             InfoLabel(Icons.Default.DateRange, "Target Date: ${activity.targetDate}", if (isOverdueAction) Color(0xFFE74C3C) else if (isDueTodayAction) Color(0xFFD4AC0D) else Color.Gray)
+                            if (activity.lastUpdatedBy.isNotEmpty()) {
+                                val updaterName = users.find { it.staffId == activity.lastUpdatedBy }?.name ?: activity.lastUpdatedBy
+                                InfoLabel(Icons.Default.Edit, "Last Updated By: $updaterName", MutedBlue)
+                            }
                         }
                         HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
                         
@@ -612,7 +616,7 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
         Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
-            Button(enabled = assignedToState.isNotEmpty() && descState.isNotBlank() && channelState.isNotBlank() && subChannelState.isNotBlank() && categoryState.isNotBlank() && subCategoryState.isNotBlank() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(), onClick = { onConfirm(Activity(actionNumber = activity?.actionNumber ?: "", assignedTo = assignedToState, description = descState, channel = channelState, subChannel = subChannelState, category = categoryState, subCategory = subCategoryState, subCategory2 = subCategory2State, completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%", actionStatus = statusState, targetDate = "$selectedDay/$selectedMonth/$selectedYear", actionResponse = actionResponseState, priority = priorityState, subTasks = activity?.subTasks ?: emptyList())) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)) { Text("Save Action Profile", fontWeight = FontWeight.Bold) }
+            Button(enabled = assignedToState.isNotEmpty() && descState.isNotBlank() && channelState.isNotBlank() && subChannelState.isNotBlank() && categoryState.isNotBlank() && subCategoryState.isNotBlank() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(), onClick = { onConfirm(Activity(actionNumber = activity?.actionNumber ?: "", assignedTo = assignedToState, description = descState, channel = channelState, subChannel = subChannelState, category = categoryState, subCategory = subCategoryState, subCategory2 = subCategory2State, completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%", actionStatus = statusState, targetDate = "$selectedDay/$selectedMonth/$selectedYear", actionResponse = actionResponseState, priority = priorityState, lastUpdatedBy = activity?.lastUpdatedBy ?: "", subTasks = activity?.subTasks ?: emptyList())) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)) { Text("Save Action Profile", fontWeight = FontWeight.Bold) }
         }
     }
 }
