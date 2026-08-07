@@ -136,6 +136,14 @@ data class Category(
 )
 
 @Serializable
+data class SubCategory(
+    val id: Int,
+    @SerialName("category_id")
+    val categoryId: Int,
+    val name: String
+)
+
+@Serializable
 data class ChannelResponse(
     val channels: List<Channel>
 )
@@ -149,4 +157,10 @@ data class SubChannelResponse(
 @Serializable
 data class CategoryResponse(
     val categories: List<Category>
+)
+
+@Serializable
+data class SubCategoryResponse(
+    @SerialName("sub_categories")
+    val subCategories: List<SubCategory>
 )

@@ -113,6 +113,9 @@ fun ChannelSidebar(
     categories: List<Category>,
     selectedCategory: String,
     onCategorySelect: (String) -> Unit,
+    subCategories: List<SubCategory>,
+    selectedSubCategory: String,
+    onSubCategorySelect: (String) -> Unit,
     showMyActionsOnly: Boolean,
     onMyActionsToggle: (Boolean) -> Unit,
     selectedStatus: String,
@@ -162,7 +165,18 @@ fun ChannelSidebar(
                                 Text("CATEGORIES", style = MaterialTheme.typography.labelSmall, color = MutedBlue, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
                                 SubChannelFilterItem("All Categories", selectedCategory == "All") { onCategorySelect("All") }
                                 categories.filter { it.channelId == channel.id }.forEach { cat ->
-                                    SubChannelFilterItem(cat.name, selectedCategory == cat.name) { onCategorySelect(cat.name) }
+                                    Column {
+                                        val isCatSelected = selectedCategory == cat.name
+                                        SubChannelFilterItem(cat.name, isCatSelected) { onCategorySelect(if (isCatSelected) "All" else cat.name) }
+                                        AnimatedVisibility(visible = isCatSelected) {
+                                            Column(modifier = Modifier.padding(start = 16.dp, top = 2.dp, bottom = 4.dp)) {
+                                                SubChannelFilterItem("All Sub-Categories", selectedSubCategory == "All") { onSubCategorySelect("All") }
+                                                subCategories.filter { it.categoryId == cat.id }.forEach { subCat ->
+                                                    SubChannelFilterItem(subCat.name, selectedSubCategory == subCat.name) { onSubCategorySelect(subCat.name) }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -470,7 +484,7 @@ fun SubTaskItem(subTask: SubTask, onEdit: () -> Unit, onDelete: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList: List<String>, channelList: List<Channel>, subChannelList: List<SubChannel>, categoryList: List<Category>, onBack: () -> Unit, onConfirm: (Activity) -> Unit) {
+fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList: List<String>, channelList: List<Channel>, subChannelList: List<SubChannel>, categoryList: List<Category>, subCategoryList: List<SubCategory>, onBack: () -> Unit, onConfirm: (Activity) -> Unit) {
     var descState by remember { mutableStateOf(activity?.description ?: "") }
     var assignedToState by remember { mutableStateOf(activity?.assignedTo ?: emptyList()) }
     var channelState by remember { mutableStateOf(activity?.channel ?: "") }
@@ -500,6 +514,7 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
     var channelExpanded by remember { mutableStateOf(false) }
     var subChannelExpanded by remember { mutableStateOf(false) }
     var categoryExpanded by remember { mutableStateOf(false) }
+    var subCategoryExpanded by remember { mutableStateOf(false) }
     var priorityExpanded by remember { mutableStateOf(false) }
     var selectedTabIndex by remember { mutableStateOf(0) }
     val dropdownColors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, focusedContainerColor = Color.White, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue)
@@ -507,6 +522,9 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
     val currentChannel = remember(channelState, channelList) { channelList.find { it.name == channelState } }
     val filteredSubChannels = remember(currentChannel, subChannelList) { currentChannel?.let { ch -> subChannelList.filter { it.channelId == ch.id } } ?: emptyList() }
     val filteredCategories = remember(currentChannel, categoryList) { currentChannel?.let { ch -> categoryList.filter { it.channelId == ch.id } } ?: emptyList() }
+    
+    val currentCategory = remember(categoryState, filteredCategories) { filteredCategories.find { it.name == categoryState } }
+    val filteredSubCategories = remember(currentCategory, subCategoryList) { currentCategory?.let { cat -> subCategoryList.filter { it.categoryId == cat.id } } ?: emptyList() }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp).background(Color.White, RoundedCornerShape(12.dp)).graphicsLayer(shadowElevation = 2f).padding(16.dp)) {
         Row(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -567,7 +585,7 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     ExposedDropdownMenuBox(expanded = channelExpanded, onExpandedChange = { channelExpanded = it }, modifier = Modifier.weight(1f)) {
                         OutlinedTextField(value = channelState, onValueChange = {}, readOnly = true, label = { Text("Channel (Required)") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = channelExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
-                        ExposedDropdownMenu(expanded = channelExpanded, onDismissRequest = { channelExpanded = false }, modifier = Modifier.background(Color.White)) { channelList.forEach { channel -> DropdownMenuItem(text = { Text(channel.name) }, onClick = { channelState = channel.name; subChannelState = ""; categoryState = ""; channelExpanded = false }) } }
+                        ExposedDropdownMenu(expanded = channelExpanded, onDismissRequest = { channelExpanded = false }, modifier = Modifier.background(Color.White)) { channelList.forEach { channel -> DropdownMenuItem(text = { Text(channel.name) }, onClick = { channelState = channel.name; subChannelState = ""; categoryState = ""; subCategoryState = ""; channelExpanded = false }) } }
                     }
                     ExposedDropdownMenuBox(expanded = subChannelExpanded, onExpandedChange = { subChannelExpanded = it }, modifier = Modifier.weight(1f)) {
                         OutlinedTextField(value = subChannelState, onValueChange = {}, readOnly = true, label = { Text("Sub-Channel (Required)") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subChannelExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors, placeholder = { if (channelState.isBlank()) Text("Select channel first") })
@@ -576,10 +594,13 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
                 }
                 ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }, modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(value = categoryState, onValueChange = {}, readOnly = true, label = { Text("Category (Required)") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors, placeholder = { if (channelState.isBlank()) Text("Select channel first") })
-                    ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }, modifier = Modifier.background(Color.White)) { if (filteredCategories.isEmpty()) DropdownMenuItem(text = { Text(if (channelState.isBlank()) "Select channel first" else "No categories available", color = Color.Gray, fontSize = 12.sp) }, onClick = { categoryExpanded = false }) else filteredCategories.forEach { cat -> DropdownMenuItem(text = { Text(cat.name) }, onClick = { categoryState = cat.name; categoryExpanded = false }) } }
+                    ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }, modifier = Modifier.background(Color.White)) { if (filteredCategories.isEmpty()) DropdownMenuItem(text = { Text(if (channelState.isBlank()) "Select channel first" else "No categories available", color = Color.Gray, fontSize = 12.sp) }, onClick = { categoryExpanded = false }) else filteredCategories.forEach { cat -> DropdownMenuItem(text = { Text(cat.name) }, onClick = { categoryState = cat.name; subCategoryState = ""; categoryExpanded = false }) } }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedTextField(value = subCategoryState, onValueChange = { subCategoryState = it }, label = { Text("Sub-Category") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
+                    ExposedDropdownMenuBox(expanded = subCategoryExpanded, onExpandedChange = { subCategoryExpanded = it }, modifier = Modifier.weight(1f)) {
+                        OutlinedTextField(value = subCategoryState, onValueChange = {}, readOnly = true, label = { Text("Sub-Category (Required)") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subCategoryExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors, placeholder = { if (categoryState.isBlank()) Text("Select category first") })
+                        ExposedDropdownMenu(expanded = subCategoryExpanded, onDismissRequest = { subCategoryExpanded = false }, modifier = Modifier.background(Color.White)) { if (filteredSubCategories.isEmpty()) DropdownMenuItem(text = { Text(if (categoryState.isBlank()) "Select category first" else "No sub-categories available", color = Color.Gray, fontSize = 12.sp) }, onClick = { subCategoryExpanded = false }) else filteredSubCategories.forEach { sub -> DropdownMenuItem(text = { Text(sub.name) }, onClick = { subCategoryState = sub.name; subCategoryExpanded = false }) } }
+                    }
                     OutlinedTextField(value = subCategory2State, onValueChange = { subCategory2State = it }, label = { Text("Sub-Category 2") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
                 }
                 Text("Progress & Feedback", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
@@ -591,7 +612,7 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
         Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
-            Button(enabled = assignedToState.isNotEmpty() && descState.isNotBlank() && channelState.isNotBlank() && subChannelState.isNotBlank() && categoryState.isNotBlank() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(), onClick = { onConfirm(Activity(actionNumber = activity?.actionNumber ?: "", assignedTo = assignedToState, description = descState, channel = channelState, subChannel = subChannelState, category = categoryState, subCategory = subCategoryState, subCategory2 = subCategory2State, completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%", actionStatus = statusState, targetDate = "$selectedDay/$selectedMonth/$selectedYear", actionResponse = actionResponseState, priority = priorityState, subTasks = activity?.subTasks ?: emptyList())) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)) { Text("Save Action Profile", fontWeight = FontWeight.Bold) }
+            Button(enabled = assignedToState.isNotEmpty() && descState.isNotBlank() && channelState.isNotBlank() && subChannelState.isNotBlank() && categoryState.isNotBlank() && subCategoryState.isNotBlank() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(), onClick = { onConfirm(Activity(actionNumber = activity?.actionNumber ?: "", assignedTo = assignedToState, description = descState, channel = channelState, subChannel = subChannelState, category = categoryState, subCategory = subCategoryState, subCategory2 = subCategory2State, completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%", actionStatus = statusState, targetDate = "$selectedDay/$selectedMonth/$selectedYear", actionResponse = actionResponseState, priority = priorityState, subTasks = activity?.subTasks ?: emptyList())) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)) { Text("Save Action Profile", fontWeight = FontWeight.Bold) }
         }
     }
 }

@@ -34,6 +34,7 @@ class ApiService {
     private val channelsUrl = "http://localhost:3001/channels"
     private val subChannelsUrl = "http://localhost:3001/sub_channels"
     private val categoriesUrl = "http://localhost:3001/categories"
+    private val subCategoriesUrl = "http://localhost:3001/sub_categories"
     private val credentialsUrl = "http://localhost:3001/credentials"
     private val priorityUrl = "http://localhost:3001/priority"
 
@@ -178,6 +179,25 @@ class ApiService {
                 json.decodeFromJsonElement<List<Category>>(element["categories"]!!)
             } else if (element is JsonArray) {
                 json.decodeFromJsonElement<List<Category>>(element)
+            } else {
+                emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun getSubCategories(): List<SubCategory> {
+        val response = try { client.get(subCategoriesUrl) } catch (e: Exception) { return emptyList() }
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
+
+        return try {
+            val element = json.parseToJsonElement(bodyString)
+            if (element is JsonObject && element.containsKey("sub_categories")) {
+                json.decodeFromJsonElement<List<SubCategory>>(element["sub_categories"]!!)
+            } else if (element is JsonArray) {
+                json.decodeFromJsonElement<List<SubCategory>>(element)
             } else {
                 emptyList()
             }

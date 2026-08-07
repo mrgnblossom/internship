@@ -119,13 +119,20 @@ fun App() {
                                         viewModel.selectedChannel = channel
                                         viewModel.selectedSubChannel = "All"
                                         viewModel.selectedCategory = "All"
+                                        viewModel.selectedSubCategoryFilter = "All"
                                     },
                                     subChannels = viewModel.subChannelList,
                                     selectedSubChannel = viewModel.selectedSubChannel,
                                     onSubChannelSelect = { sub: String -> viewModel.selectedSubChannel = sub },
                                     categories = viewModel.categoryList,
                                     selectedCategory = viewModel.selectedCategory,
-                                    onCategorySelect = { cat: String -> viewModel.selectedCategory = cat },
+                                    onCategorySelect = { cat: String -> 
+                                        viewModel.selectedCategory = cat 
+                                        viewModel.selectedSubCategoryFilter = "All"
+                                    },
+                                    subCategories = viewModel.subCategoryList,
+                                    selectedSubCategory = viewModel.selectedSubCategoryFilter,
+                                    onSubCategorySelect = { subCat: String -> viewModel.selectedSubCategoryFilter = subCat },
                                     showMyActionsOnly = viewModel.showMyActionsOnly,
                                     onMyActionsToggle = { toggle: Boolean ->
                                         if (viewModel.currentUser != null) {
@@ -134,6 +141,7 @@ fun App() {
                                                 viewModel.selectedChannel = "All"
                                                 viewModel.selectedSubChannel = "All"
                                                 viewModel.selectedCategory = "All"
+                                                viewModel.selectedSubCategoryFilter = "All"
                                                 viewModel.selectedStaff = "All"
                                                 viewModel.selectedPriority = "All"
                                             }
@@ -231,6 +239,7 @@ fun App() {
                                 channelList = viewModel.channelList,
                                 subChannelList = viewModel.subChannelList,
                                 categoryList = viewModel.categoryList,
+                                subCategoryList = viewModel.subCategoryList,
                                 onBack = { viewModel.currentScreen = Screen.Dashboard },
                                 onConfirm = { act: Activity -> viewModel.addOrUpdateActivity(act) }
                             )

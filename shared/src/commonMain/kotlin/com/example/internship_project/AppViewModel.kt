@@ -20,6 +20,8 @@ class AppViewModel(
         private set
     var categoryList by mutableStateOf<List<Category>>(emptyList())
         private set
+    var subCategoryList by mutableStateOf<List<SubCategory>>(emptyList())
+        private set
     var userCredentials by mutableStateOf<List<User>>(emptyList())
         private set
     var isLoading by mutableStateOf(true)
@@ -40,6 +42,7 @@ class AppViewModel(
     var selectedChannel by mutableStateOf("All")
     var selectedSubChannel by mutableStateOf("All")
     var selectedCategory by mutableStateOf("All")
+    var selectedSubCategoryFilter by mutableStateOf("All")
     var showMyActionsOnly by mutableStateOf(false)
     var selectedSortOrder by mutableStateOf("Lately Added")
 
@@ -77,6 +80,7 @@ class AppViewModel(
                 val fetchedChannels = apiService.getChannelsFull()
                 val fetchedSubChannels = apiService.getSubChannels()
                 val fetchedCategories = apiService.getCategories()
+                val fetchedSubCategories = apiService.getSubCategories()
                 val fetchedPriorities = apiService.getPriorities()
 
                 activities = fetchedActivities.map { activity ->
@@ -93,6 +97,7 @@ class AppViewModel(
                 channelList = fetchedChannels
                 subChannelList = fetchedSubChannels
                 categoryList = fetchedCategories
+                subCategoryList = fetchedSubCategories
                 errorMessage = null
             } catch (e: Exception) {
                 errorMessage = e.message ?: "Failed to fetch data"
@@ -238,6 +243,7 @@ class AppViewModel(
         selectedChannel = "All"
         selectedSubChannel = "All"
         selectedCategory = "All"
+        selectedSubCategoryFilter = "All"
         showMyActionsOnly = false
         selectedSortOrder = "Lately Added"
     }
@@ -275,6 +281,7 @@ class AppViewModel(
             val matchesChannel = showMyActionsOnly || selectedChannel == "All" || activity.channel.equals(selectedChannel, ignoreCase = true)
             val matchesSubChannel = showMyActionsOnly || selectedSubChannel == "All" || activity.subChannel.equals(selectedSubChannel, ignoreCase = true)
             val matchesCategory = showMyActionsOnly || selectedCategory == "All" || activity.category.equals(selectedCategory, ignoreCase = true)
+            val matchesSubCategory = showMyActionsOnly || selectedSubCategoryFilter == "All" || activity.subCategory.equals(selectedSubCategoryFilter, ignoreCase = true)
             val matchesPriority = selectedPriority == "All" || activity.priority == selectedPriority
             
             val matchesMyActions = !showMyActionsOnly || (currentUser != null && (
@@ -282,7 +289,7 @@ class AppViewModel(
                 activity.subTasks.any { it.assignedTo.equals(currentUser?.name, ignoreCase = true) }
             ))
             
-            matchesSearch && matchesStaff && matchesChannel && matchesSubChannel && matchesCategory && matchesPriority && matchesMyActions
+            matchesSearch && matchesStaff && matchesChannel && matchesSubChannel && matchesCategory && matchesSubCategory && matchesPriority && matchesMyActions
         }
     }
 }
