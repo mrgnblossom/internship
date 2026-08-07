@@ -118,10 +118,14 @@ fun App() {
                                     onChannelSelect = { channel: String ->
                                         viewModel.selectedChannel = channel
                                         viewModel.selectedSubChannel = "All"
+                                        viewModel.selectedCategory = "All"
                                     },
                                     subChannels = viewModel.subChannelList,
                                     selectedSubChannel = viewModel.selectedSubChannel,
                                     onSubChannelSelect = { sub: String -> viewModel.selectedSubChannel = sub },
+                                    categories = viewModel.categoryList,
+                                    selectedCategory = viewModel.selectedCategory,
+                                    onCategorySelect = { cat: String -> viewModel.selectedCategory = cat },
                                     showMyActionsOnly = viewModel.showMyActionsOnly,
                                     onMyActionsToggle = { toggle: Boolean ->
                                         if (viewModel.currentUser != null) {
@@ -129,6 +133,7 @@ fun App() {
                                             if (toggle) {
                                                 viewModel.selectedChannel = "All"
                                                 viewModel.selectedSubChannel = "All"
+                                                viewModel.selectedCategory = "All"
                                                 viewModel.selectedStaff = "All"
                                                 viewModel.selectedPriority = "All"
                                             }
@@ -225,6 +230,7 @@ fun App() {
                                 statusList = viewModel.statusList,
                                 channelList = viewModel.channelList,
                                 subChannelList = viewModel.subChannelList,
+                                categoryList = viewModel.categoryList,
                                 onBack = { viewModel.currentScreen = Screen.Dashboard },
                                 onConfirm = { act: Activity -> viewModel.addOrUpdateActivity(act) }
                             )
