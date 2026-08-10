@@ -61,10 +61,14 @@ class AppViewModel(
 
     private fun fetchInitialData() {
         scope.launch {
+            isLoading = true
             try {
                 userCredentials = apiService.getUsers()
             } catch (e: Exception) {
                 println("Failed to fetch credentials: ${e.message}")
+                errorMessage = "Failed to connect to authentication server."
+            } finally {
+                isLoading = false
             }
         }
     }
@@ -117,6 +121,7 @@ class AppViewModel(
         currentUser = null
         showMyActionsOnly = false
         currentScreen = Screen.Login
+        fetchInitialData() // Reload users on logout to ensure fresh data
     }
 
     fun addOrUpdateActivity(activityData: Activity) {
