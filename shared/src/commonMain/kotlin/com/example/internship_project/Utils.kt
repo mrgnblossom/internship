@@ -1,6 +1,8 @@
 package com.example.internship_project
 
 import androidx.compose.ui.graphics.Color
+import kotlin.math.ln
+import kotlin.math.pow
 
 object Utils {
     /**
@@ -19,7 +21,6 @@ object Utils {
             subTask.weight * statusMultiplier
         }
         
-        // Denominator is 4.0 as per the 1=25% ... 4=100% rule
         val percentage = (achievedWeight / 4.0) * 100
         return "${percentage.toInt()}%"
     }
@@ -66,10 +67,15 @@ object Utils {
         }
     }
 
-    /**
-     * Converts a list of activities to a CSV string.
-     * Maps the 'lastUpdatedBy' ID back to a User name if possible.
-     */
+    fun formatFileSize(bytes: Long): String {
+        if (bytes <= 0) return "0 B"
+        val units = arrayOf("B", "KB", "MB", "GB", "TB")
+        val digitGroups = (ln(bytes.toDouble()) / ln(1024.0)).toInt()
+        val size = bytes / 1024.0.pow(digitGroups.toDouble())
+        val roundedSize = (size * 10).toInt() / 10.0
+        return "$roundedSize ${units[digitGroups]}"
+    }
+
     fun convertToCSV(activities: List<Activity>, users: List<User>): String {
         val header = "Action Number,Assigned To,Description,Channel,Sub-Channel,Category,Sub-Category,Completion Rate,Status,Target Date,Priority,Last Updated By\n"
         val rows = activities.joinToString("\n") { activity ->

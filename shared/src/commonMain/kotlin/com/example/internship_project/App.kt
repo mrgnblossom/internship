@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import internship_project.shared.generated.resources.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +42,8 @@ fun App() {
         val viewModel = remember { AppViewModel(apiService, scope) }
         val listState = rememberLazyListState()
         val snackbarHostState = remember { SnackbarHostState() }
+        
+        val exportInitiatedMsg = stringResource(Res.string.export_initiated)
 
         if (viewModel.currentScreen == Screen.Login) {
             LoginScreen(
@@ -60,21 +64,23 @@ fun App() {
                         title = { 
                             Column {
                                 Text(
-                                    if (viewModel.currentScreen == Screen.Dashboard) "Bank Actions Dashboard" else if (viewModel.editingActivity == null) "New Action Plan" else "Modify Action Profile", 
+                                    if (viewModel.currentScreen == Screen.Dashboard) stringResource(Res.string.app_name) 
+                                    else if (viewModel.editingActivity == null) stringResource(Res.string.new_action_plan) 
+                                    else stringResource(Res.string.modify_action_profile), 
                                     fontWeight = FontWeight.ExtraBold,
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 viewModel.currentUser?.let { user ->
-                                    Text("${user.name} • ${user.role}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                                    Text(stringResource(Res.string.user_info_format, user.name, user.role), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                                 } ?: run {
-                                    Text("Guest Session • Login for personal features", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                                    Text(stringResource(Res.string.guest_session_subtitle), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                                 }
                             }
                         },
                         navigationIcon = {
                             if (viewModel.currentScreen == Screen.ActivityForm) {
                                 IconButton(onClick = { viewModel.currentScreen = Screen.Dashboard }) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back))
                                 }
                             }
                         },
@@ -87,17 +93,17 @@ fun App() {
                                     // This will now open a Save Dialog on Desktop
                                     getPlatform().saveFile("exported_actions.csv", csvContent)
                                     scope.launch {
-                                        snackbarHostState.showSnackbar("Export process initiated")
+                                        snackbarHostState.showSnackbar(exportInitiatedMsg)
                                     }
                                 }) {
-                                    Icon(Icons.Default.Share, contentDescription = "Export filtered records to CSV")
+                                    Icon(Icons.Default.Share, contentDescription = stringResource(Res.string.export_description))
                                 }
                                 IconButton(onClick = { viewModel.refresh() }) {
-                                    Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                                    Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.refresh))
                                 }
                             }
                             IconButton(onClick = { viewModel.logout() }) {
-                                Icon(if (viewModel.currentUser != null) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.AccountCircle, contentDescription = "Auth Action")
+                                Icon(if (viewModel.currentUser != null) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.AccountCircle, contentDescription = stringResource(Res.string.auth_action))
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
@@ -194,8 +200,8 @@ fun App() {
                                         onStaffChange = { staff: String -> viewModel.selectedStaff = staff },
                                         selectedSortOrder = viewModel.selectedSortOrder,
                                         onSortOrderChange = { order: String -> viewModel.selectedSortOrder = order },
-                                        statusOptions = listOf("All", "Overdue", "Due Today", "Urgent") + viewModel.statusList.ifEmpty { listOf("assigned", "in progress", "finished") },
-                                        staffOptions = listOf("All") + viewModel.staffList,
+                                        statusOptions = listOf(stringResource(Res.string.filter_all), stringResource(Res.string.filter_overdue), stringResource(Res.string.filter_due_today), stringResource(Res.string.filter_urgent)) + viewModel.statusList.ifEmpty { listOf(stringResource(Res.string.status_assigned), stringResource(Res.string.status_in_progress), stringResource(Res.string.status_finished)) },
+                                        staffOptions = listOf(stringResource(Res.string.filter_all)) + viewModel.staffList,
                                         onReset = { viewModel.resetFilters() }
                                     )
 
@@ -212,7 +218,7 @@ fun App() {
                                     if (filteredActivities.isEmpty()) {
                                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                             Text(
-                                                text = if (viewModel.activities.isEmpty()) "No actions found." else "No matches found for filters.",
+                                                text = if (viewModel.activities.isEmpty()) stringResource(Res.string.no_actions_found) else stringResource(Res.string.no_matches_found),
                                                 style = MaterialTheme.typography.bodyLarge)
                                         }
                                     } else {
@@ -246,7 +252,11 @@ fun App() {
                                                         viewModel.parentActionId = sub.actionId
                                                         viewModel.showSubTaskDialog = true
                                                     },
-                                                    onDeleteSubTask = { id: String -> viewModel.deleteSubTask(id) }
+                                                    onDeleteSubTask = { id: String -> viewModel.deleteSubTask(id) },
+                                                    onAddAttachment = { id: String ->
+                                                        viewModel.pickAndAddAttachment(id)
+                                                    },
+                                                    onDeleteAttachment = { id: String -> viewModel.deleteAttachment(id) }
                                                 )
                                             }
                                         }

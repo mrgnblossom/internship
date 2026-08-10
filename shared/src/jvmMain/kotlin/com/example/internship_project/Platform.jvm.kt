@@ -13,7 +13,6 @@ class JVMPlatform: Platform {
 
     override fun saveFile(fileName: String, content: String) {
         try {
-            // Open a native Save File dialog
             val dialog = FileDialog(null as Frame?, "Save Exported Records", FileDialog.SAVE)
             dialog.file = fileName
             dialog.isVisible = true
@@ -29,6 +28,29 @@ class JVMPlatform: Platform {
         } catch (e: Exception) {
             println("Failed to save file: ${e.message}")
             e.printStackTrace()
+        }
+    }
+
+    override fun pickFile(): SelectedFile? {
+        return try {
+            val dialog = FileDialog(null as Frame?, "Select File to Attach", FileDialog.LOAD)
+            dialog.isVisible = true
+            
+            val fileName = dialog.file
+            val directory = dialog.directory
+            
+            if (fileName != null && directory != null) {
+                val file = File(directory, fileName)
+                SelectedFile(
+                    name = file.name,
+                    size = file.length(),
+                    type = file.extension.ifEmpty { "file" },
+                    path = file.absolutePath
+                )
+            } else null
+        } catch (e: Exception) {
+            println("Failed to pick file: ${e.message}")
+            null
         }
     }
 }

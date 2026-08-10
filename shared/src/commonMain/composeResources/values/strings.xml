@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Bank Actions Dashboard</string>
+    <string name="new_action_plan">New Action Plan</string>
+    <string name="modify_action_profile">Modify Action Profile</string>
+    <string name="user_info_format">%1$s • %2$s</string>
+    <string name="guest_session_subtitle">Guest Session • Login for personal features</string>
+    <string name="back">Back</string>
+    <string name="export_initiated">Export process initiated</string>
+    <string name="export_description">Export filtered records to CSV</string>
+    <string name="refresh">Refresh</string>
+    <string name="auth_action">Auth Action</string>
+    <string name="filter_all">All</string>
+    <string name="filter_overdue">Overdue</string>
+    <string name="filter_due_today">Due Today</string>
+    <string name="filter_urgent">Urgent</string>
+    <string name="status_assigned">assigned</string>
+    <string name="status_in_progress">in progress</string>
+    <string name="status_finished">finished</string>
+    <string name="no_actions_found">No actions found.</string>
+    <string name="no_matches_found">No matches found for filters.</string>
+</resources>

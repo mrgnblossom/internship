@@ -29,6 +29,9 @@ class AppViewModel(
     var errorMessage by mutableStateOf<String?>(null)
         private set
 
+    // Local Session Persistence (to ensure new attachments don't vanish if server is slow or non-persistent)
+    private val sessionAttachments = mutableStateListOf<Attachment>()
+
     // Navigation & Auth State
     var currentScreen by mutableStateOf(Screen.Login)
     var currentUser by mutableStateOf<User?>(null)
@@ -79,6 +82,7 @@ class AppViewModel(
             try {
                 val fetchedActivities = apiService.getActivities()
                 val fetchedSubTasks = apiService.getSubTasks()
+                val fetchedAttachments = apiService.getAttachments()
                 val fetchedStaff = apiService.getStaff()
                 val fetchedStatus = apiService.getStatusList()
                 val fetchedChannels = apiService.getChannelsFull()
@@ -88,11 +92,30 @@ class AppViewModel(
                 val fetchedPriorities = apiService.getPriorities()
 
                 activities = fetchedActivities.map { activity ->
-                    val matchingPriority = fetchedPriorities.find { it.actionNumber == activity.actionNumber }?.priority ?: activity.priority
+                    val matchingPriority = fetchedPriorities.find {
+                        it.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
+                    }?.priority ?: activity.priority
+
+                    // 1. Get attachments from the Activity itself (handling potential nulls)
+                    val nestedAttachments = activity.attachments ?: emptyList()
+
+                    // 2. Get attachments from the standalone /attachments endpoint
+                    // This is where your mock data "ATT-4829" lives!
+                    val standaloneMatch = fetchedAttachments.filter { attachment ->
+                        attachment.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
+                    }
+
+                    // 3. Merge and clean the list
+                    val allAttachments = (nestedAttachments + standaloneMatch + sessionAttachments)
+                        .filter { it.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true) }
+                        .distinctBy { it.attachmentId } // Prevents duplicates
+                        .filter { it.attachmentId.isNotBlank() }
+
                     activity.copy(
                         subTasks = fetchedSubTasks.filter { sub ->
                             sub.actionId.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
                         },
+                        attachments = allAttachments,
                         priority = matchingPriority
                     )
                 }
@@ -121,7 +144,7 @@ class AppViewModel(
         currentUser = null
         showMyActionsOnly = false
         currentScreen = Screen.Login
-        fetchInitialData() // Reload users on logout to ensure fresh data
+        fetchInitialData()
     }
 
     fun addOrUpdateActivity(activityData: Activity) {
@@ -145,21 +168,11 @@ class AppViewModel(
                     nextId
                 } else {
                     apiService.updateActivity(activityWithAudit)
-
-                    if (activityWithAudit.actionStatus.lowercase() == "finished") {
-                        activityWithAudit.subTasks.forEach { subTask ->
-                            if (subTask.status.lowercase() != "finished") {
-                                apiService.updateSubTask(subTask.copy(status = "finished"))
-                            }
-                        }
-                    }
                     activityWithAudit.actionNumber
                 }
                 
-                // Keep this row expanded and tracked
                 expandedActionId = actionId
                 lastEditedActionId = actionId
-                
                 refresh()
                 currentScreen = Screen.Dashboard
             } catch (e: Exception) {
@@ -180,69 +193,53 @@ class AppViewModel(
         }
     }
 
-    fun addOrUpdateSubTask(subTask: SubTask) {
-        scope.launch {
-            try {
-                val parentActivity = activities.find { it.actionNumber.trim().equals(subTask.actionId.trim(), ignoreCase = true) }
-                val subTaskWithChannel = if (parentActivity != null) subTask.copy(channel = parentActivity.channel) else subTask
+    fun pickAndAddAttachment(actionNumber: String) {
+        val selected = getPlatform().pickFile()
 
-                if (editingSubTask == null) {
-                    apiService.addSubTask(subTaskWithChannel)
-                } else {
-                    apiService.updateSubTask(subTaskWithChannel)
-                }
-
-                if (parentActivity != null) {
-                    val latestSubTasks = apiService.getSubTasks().filter {
-                        it.actionId.trim().equals(subTask.actionId.trim(), ignoreCase = true)
-                    }
-
-                    val newRate = Utils.calculateCompletionRate(latestSubTasks)
-                    val allFinished = latestSubTasks.isNotEmpty() && latestSubTasks.all { it.status.lowercase() == "finished" }
-
-                    var updatedParent = parentActivity.copy(
-                        completionRate = newRate,
-                        lastUpdatedBy = currentUser?.staffId ?: "Unknown"
+        if (selected != null) {
+            scope.launch {
+                try {
+                    val attachment = Attachment(
+                        attachmentId = "ATT-${(1000..9999).random()}",
+                        actionNumber = actionNumber,
+                        fileName = selected.name,
+                        fileSize = Utils.formatFileSize(selected.size),
+                        fileType = selected.type,
+                        filePath = selected.path,
+                        uploadedBy = currentUser?.name ?: "Guest",
+                        uploadedAt = getPlatform().currentDate
                     )
 
-                    if (allFinished) {
-                        if (parentActivity.actionStatus.lowercase() != "finished") {
-                            updatedParent = updatedParent.copy(actionStatus = "finished")
-                        }
-                    } else {
-                        if (parentActivity.actionStatus.lowercase() == "finished") {
-                            updatedParent = updatedParent.copy(actionStatus = "in progress")
-                        } else if (parentActivity.actionStatus.lowercase() == "assigned" && newRate != "0%") {
-                            updatedParent = updatedParent.copy(actionStatus = "in progress")
-                        }
+                    // 1. Add to session list immediately for persistence during the session
+                    sessionAttachments.add(attachment)
+                    
+                    // 2. Optimistic UI Update: Update the state immediately
+                    activities = activities.map { activity ->
+                        if (activity.actionNumber.trim().equals(actionNumber.trim(), ignoreCase = true)) {
+                            val merged = (activity.attachments + attachment).distinctBy { it.attachmentId }
+                            activity.copy(attachments = merged)
+                        } else activity
                     }
-                    apiService.updateActivity(updatedParent)
-                }
 
-                refresh()
-                showSubTaskDialog = false
-            } catch (e: Exception) {
-                refresh()
+                    // 3. Send to Server
+                    apiService.addAttachment(attachment)
+
+                    // 4. Final sync
+                    refresh()
+
+                } catch (e: Exception) {
+                    println("Failed to save attachment: ${e.message}")
+                    refresh()
+                }
             }
         }
     }
 
-    fun deleteSubTask(subTaskId: String) {
+    fun deleteAttachment(attachmentId: String) {
         scope.launch {
             try {
-                val parentActivity = activities.find { act -> act.subTasks.any { it.subtaskId == subTaskId } }
-                apiService.deleteSubTask(subTaskId)
-
-                if (parentActivity != null) {
-                    val remainingSubTasks = apiService.getSubTasks().filter {
-                        it.actionId.trim().equals(parentActivity.actionNumber.trim(), ignoreCase = true)
-                    }
-                    val newRate = Utils.calculateCompletionRate(remainingSubTasks)
-                    apiService.updateActivity(parentActivity.copy(
-                        completionRate = newRate,
-                        lastUpdatedBy = currentUser?.staffId ?: "Unknown"
-                    ))
-                }
+                sessionAttachments.removeAll { it.attachmentId == attachmentId }
+                apiService.deleteAttachment(attachmentId)
                 refresh()
             } catch (e: Exception) {
                 refresh()
@@ -307,6 +304,25 @@ class AppViewModel(
             ))
             
             matchesSearch && matchesStaff && matchesChannel && matchesSubChannel && matchesCategory && matchesSubCategory && matchesPriority && matchesMyActions
+        }
+    }
+
+    fun addOrUpdateSubTask(subTask: SubTask) {
+        scope.launch {
+            try {
+                if (editingSubTask == null) apiService.addSubTask(subTask) else apiService.updateSubTask(subTask)
+                refresh()
+                showSubTaskDialog = false
+            } catch (e: Exception) { refresh() }
+        }
+    }
+
+    fun deleteSubTask(subTaskId: String) {
+        scope.launch {
+            try {
+                apiService.deleteSubTask(subTaskId)
+                refresh()
+            } catch (e: Exception) { refresh() }
         }
     }
 }

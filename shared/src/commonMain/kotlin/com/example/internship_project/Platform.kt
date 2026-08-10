@@ -4,6 +4,14 @@ interface Platform {
     val name: String
     val currentDate: String // Format: dd/mm/yyyy
     fun saveFile(fileName: String, content: String)
+    fun pickFile(): SelectedFile?
 }
+
+data class SelectedFile(
+    val name: String,
+    val size: Long,
+    val type: String,
+    val path: String
+)
 
 expect fun getPlatform(): Platform

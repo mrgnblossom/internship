@@ -14,27 +14,78 @@ enum class Screen {
 }
 
 /**
- * A custom serializer that automatically converts a single JSON element into a list.
- * This handles cases where the backend returns a single string instead of an array.
+ * Handles cases where the backend might return a single string/object instead of a list.
  */
 object FlexibleStringListSerializer : JsonTransformingSerializer<List<String>>(
     ListSerializer(String.serializer())
 ) {
     override fun transformDeserialize(element: JsonElement): JsonElement {
-        // If it's not an array, wrap it in one: "User" -> ["User"]
+        return if (element !is JsonArray) JsonArray(listOf(element)) else element
+    }
+}
+
+/**
+ * Normalizes Attachment objects to support both camelCase and snake_case globally.
+ */
+object AttachmentSerializer : JsonTransformingSerializer<Attachment>(Attachment.serializer()) {
+    override fun transformDeserialize(element: JsonElement): JsonElement {
+        if (element !is JsonObject) return element
+        val map = element.toMutableMap()
+        
+        fun mapIfMissing(target: String, variants: List<String>) {
+            if (!map.containsKey(target) || map[target] is JsonNull) {
+                for (variant in variants) {
+                    if (map.containsKey(variant) && map[variant] !is JsonNull) {
+                        map[target] = map[variant]!!
+                        break
+                    }
+                }
+            }
+        }
+
+        mapIfMissing("attachmentId", listOf("attachment_id", "id"))
+        mapIfMissing("actionNumber", listOf("action_number", "action_id", "actionId"))
+        mapIfMissing("fileName", listOf("file_name", "name"))
+        mapIfMissing("fileSize", listOf("file_size", "size"))
+        mapIfMissing("fileType", listOf("file_type", "type"))
+        mapIfMissing("filePath", listOf("file_path", "path"))
+        mapIfMissing("uploadedBy", listOf("uploaded_by", "user"))
+        mapIfMissing("uploadedAt", listOf("uploaded_at", "date"))
+        
+        return JsonObject(map)
+    }
+}
+
+/**
+ * Handles single object vs list for attachments and applies element-level normalization.
+ */
+object FlexibleAttachmentListSerializer : JsonTransformingSerializer<List<Attachment>>(
+    ListSerializer(AttachmentSerializer)
+) {
+    override fun transformDeserialize(element: JsonElement): JsonElement {
         return if (element !is JsonArray) JsonArray(listOf(element)) else element
     }
 }
 
 @Serializable
 data class User(
-    @SerialName("staff_id")
-    val staffId: String,
-    @SerialName("assigned_to")
-    val name: String,
+    @SerialName("staff_id") val staffId: String,
+    @SerialName("assigned_to") val name: String,
     val role: String,
     val email: String,
     val password: String
+)
+
+@Serializable
+data class Attachment(
+    val attachmentId: String = "",
+    val actionNumber: String = "",
+    val fileName: String = "",
+    val fileSize: String = "Unknown",
+    val fileType: String = "file",
+    val filePath: String = "",
+    val uploadedBy: String = "User",
+    val uploadedAt: String = ""
 )
 
 @Serializable
@@ -64,27 +115,23 @@ data class Activity(
     @SerialName("action_response")
     val actionResponse: String,
     
-    // Priority System
     val priority: String = "Medium",
     
-    // Auditing System
     @SerialName("last_updated_by")
     val lastUpdatedBy: String = "",
 
-    // Calculated locally after fetching sub-tasks
-    val subTasks: List<SubTask> = emptyList()
+    val subTasks: List<SubTask> = emptyList(),
+    
+    @Serializable(with = FlexibleAttachmentListSerializer::class)
+    val attachments: List<Attachment> = emptyList()
 )
 
 @Serializable
 data class SubTask(
-    @SerialName("subtask_id")
-    val subtaskId: String,
-    @SerialName("action_id")
-    val actionId: String,
-    @SerialName("assigned_to")
-    val assignedTo: String,
-    @SerialName("task_name")
-    val taskName: String,
+    @SerialName("subtask_id") val subtaskId: String,
+    @SerialName("action_id") val actionId: String,
+    @SerialName("assigned_to") val assignedTo: String,
+    @SerialName("task_name") val taskName: String,
     val explanation: String,
     val status: String,
     val channel: String = "",
@@ -93,78 +140,15 @@ data class SubTask(
 
 @Serializable
 data class PriorityInfo(
-    @SerialName("action_number")
-    val actionNumber: String,
+    @SerialName("action_number") val actionNumber: String,
     val priority: String
 )
 
 @Serializable
-data class ActivityResponse(
-    val action: List<Activity>
-)
-
+data class Channel(val id: Int, val name: String)
 @Serializable
-data class StaffResponse(
-    val staff: List<String>
-)
-
+data class SubChannel(val id: Int, val channelId: Int, val name: String)
 @Serializable
-data class StatusResponse(
-    val status: List<String>
-)
-
+data class Category(val id: Int, @SerialName("channel_id") val channelId: Int, val name: String)
 @Serializable
-data class SubTaskResponse(
-    val subtasks: List<SubTask>
-)
-
-@Serializable
-data class Channel(
-    val id: Int,
-    val name: String
-)
-
-@Serializable
-data class SubChannel(
-    val id: Int,
-    val channelId: Int,
-    val name: String
-)
-
-@Serializable
-data class Category(
-    val id: Int,
-    @SerialName("channel_id")
-    val channelId: Int,
-    val name: String
-)
-
-@Serializable
-data class SubCategory(
-    val id: Int,
-    @SerialName("category_id")
-    val categoryId: Int,
-    val name: String
-)
-
-@Serializable
-data class ChannelResponse(
-    val channels: List<Channel>
-)
-
-@Serializable
-data class SubChannelResponse(
-    @SerialName("sub_channels")
-    val subChannels: List<SubChannel>
-)
-
-@Serializable
-data class CategoryResponse(
-    val categories: List<Category>
-)
-
-@Serializable
-data class SubCategoryResponse(
-    @SerialName("sub_categories")
-    val subCategories: List<SubCategory>
-)
+data class SubCategory(val id: Int, @SerialName("category_id") val categoryId: Int, val name: String)

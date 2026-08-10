@@ -16,6 +16,8 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,7 +88,12 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
                 }
                 Button(
                     onClick = {
-                        val user = users.find { it.email.equals(email.trim(), ignoreCase = true) && it.password == password }
+                        val trimmedEmail = email.trim()
+                        val trimmedPass = password.trim()
+                        val user = users.find { 
+                            it.email.trim().equals(trimmedEmail, ignoreCase = true) && 
+                            it.password.trim() == trimmedPass 
+                        }
                         if (user != null) onLoginSuccess(user) else error = "Invalid email or password"
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp),
@@ -97,6 +104,9 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
                     modifier = Modifier.clickable { onProceedAsGuest() }.padding(8.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(color = MutedBlue, textDecoration = TextDecoration.Underline)
                 )
+                if (users.isEmpty()) {
+                    Text("Fetching credentials...", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                }
             }
         }
     }
@@ -160,7 +170,7 @@ fun ChannelSidebar(
                                 subChannels.filter { it.channelId == channel.id }.forEach { sub ->
                                     SubChannelFilterItem(sub.name, selectedSubChannel == sub.name) { onSubChannelSelect(sub.name) }
                                 }
-                                
+
                                 Spacer(Modifier.height(12.dp))
                                 Text("CATEGORIES", style = MaterialTheme.typography.labelSmall, color = MutedBlue, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
                                 SubChannelFilterItem("All Categories", selectedCategory == "All") { onCategorySelect("All") }
@@ -324,7 +334,7 @@ fun FilterDropdown(label: String, selected: String, options: List<String>, onSel
 }
 
 @Composable
-fun ActivityItem(activity: Activity, users: List<User>, isExpanded: Boolean, onToggleExpansion: () -> Unit, onEdit: (Activity) -> Unit, onDelete: (Activity) -> Unit, onAddSubTask: (String) -> Unit, onEditSubTask: (SubTask) -> Unit, onDeleteSubTask: (String) -> Unit) {
+fun ActivityItem(activity: Activity, users: List<User>, isExpanded: Boolean, onToggleExpansion: () -> Unit, onEdit: (Activity) -> Unit, onDelete: (Activity) -> Unit, onAddSubTask: (String) -> Unit, onEditSubTask: (SubTask) -> Unit, onDeleteSubTask: (String) -> Unit, onAddAttachment: (String) -> Unit, onDeleteAttachment: (String) -> Unit) {
     val rotationState by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f)
     val statusColor = Utils.getStatusColor(activity.actionStatus)
     val isOverdueAction = remember(activity.targetDate, activity.actionStatus) { activity.actionStatus.lowercase() != "finished" && Utils.isOverdue(activity.targetDate) }
@@ -349,7 +359,13 @@ fun ActivityItem(activity: Activity, users: List<User>, isExpanded: Boolean, onT
                         Text(activity.description, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DarkBlueGray, maxLines = if (isExpanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (activity.subTasks.isNotEmpty()) Surface(color = SoftGray, shape = CircleShape, modifier = Modifier.padding(end = 8.dp)) { Text(activity.subTasks.size.toString(), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontWeight = FontWeight.Bold, color = MutedBlue) }
+                        if (activity.subTasks.isNotEmpty() || activity.attachments.isNotEmpty()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (activity.subTasks.isNotEmpty()) Surface(color = SoftGray, shape = CircleShape) { Text(activity.subTasks.size.toString(), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontWeight = FontWeight.Bold, color = MutedBlue) }
+                                if (activity.attachments.isNotEmpty()) Surface(color = MutedBlue.copy(alpha = 0.1f), shape = CircleShape) { Icon(Icons.Default.Info, null, modifier = Modifier.size(14.dp).padding(4.dp), tint = MutedBlue) }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
                         IconButton(onClick = { onEdit(activity) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Edit, "Edit", tint = MutedBlue, modifier = Modifier.size(18.dp)) }
                         IconButton(onClick = { onDelete(activity) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Delete, "Delete", tint = Color(0xFFE74C3C), modifier = Modifier.size(18.dp)) }
                         Icon(Icons.Default.ArrowDropDown, null, modifier = Modifier.rotate(rotationState).size(24.dp), tint = Color.Gray)
@@ -372,62 +388,62 @@ fun ActivityItem(activity: Activity, users: List<User>, isExpanded: Boolean, onT
                             InfoLabel(Icons.AutoMirrored.Filled.List, "Category: ${activity.category} > ${activity.subCategory}")
                             InfoLabel(Icons.Default.DateRange, "Target Date: ${activity.targetDate}", if (isOverdueAction) Color(0xFFE74C3C) else if (isDueTodayAction) Color(0xFFD4AC0D) else Color.Gray)
                             if (activity.lastUpdatedBy.isNotEmpty()) {
-                                val updaterName = users.find { it.staffId == activity.lastUpdatedBy }?.name ?: activity.lastUpdatedBy
+                                val updaterName = users.find { it.staffId.trim() == activity.lastUpdatedBy.trim() }?.name ?: activity.lastUpdatedBy
                                 InfoLabel(Icons.Default.Edit, "Last Updated By: $updaterName", MutedBlue)
                             }
                         }
                         HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
-                        
-                        // Nested Sub-Tasks Block - Enhanced "Inner" Appearance with Connector Line
+
                         Row(modifier = Modifier.fillMaxWidth().padding(start = 12.dp)) {
-                            // Visual Connector Line
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .padding(top = 12.dp, bottom = 24.dp)
-                                    .height(IntrinsicSize.Min)
-                                    .clip(CircleShape)
-                                    .background(BorderGray)
-                            )
-                            
+                            Box(modifier = Modifier.width(3.dp).padding(top = 12.dp, bottom = 24.dp).height(IntrinsicSize.Min).clip(CircleShape).background(BorderGray))
                             Spacer(Modifier.width(12.dp))
-                            
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                color = SoftGray.copy(alpha = 0.6f),
-                                shape = RoundedCornerShape(16.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray.copy(alpha = 0.5f))
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        val currentTotalWeight = activity.subTasks.sumOf { it.weight }
-                                        val canAddMore = currentTotalWeight < 4
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.AutoMirrored.Filled.List, null, modifier = Modifier.size(16.dp), tint = MutedBlue)
-                                            Spacer(Modifier.width(8.dp))
-                                            Text("SUB-TASKS", style = MaterialTheme.typography.labelLarge, color = MutedBlue, fontWeight = FontWeight.ExtraBold)
+                            Column(modifier = Modifier.weight(1f)) {
+                                // Sub-Tasks Section
+                                Surface(color = SoftGray.copy(alpha = 0.6f), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray.copy(alpha = 0.5f))) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            val currentTotalWeight = activity.subTasks.sumOf { it.weight }
+                                            val canAddMore = currentTotalWeight < 4
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.AutoMirrored.Filled.List, null, modifier = Modifier.size(16.dp), tint = MutedBlue)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("SUB-TASKS", style = MaterialTheme.typography.labelLarge, color = MutedBlue, fontWeight = FontWeight.ExtraBold)
+                                            }
+                                            TextButton(onClick = { onAddSubTask(activity.actionNumber) }, colors = ButtonDefaults.textButtonColors(contentColor = MutedBlue), enabled = canAddMore) {
+                                                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
+                                                Text(if (canAddMore) "Add New" else "Full", fontSize = 12.sp)
+                                            }
                                         }
-                                        TextButton(
-                                            onClick = { onAddSubTask(activity.actionNumber) },
-                                            colors = ButtonDefaults.textButtonColors(contentColor = MutedBlue),
-                                            enabled = canAddMore
-                                        ) {
-                                            Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
-                                            Text(if (canAddMore) "Add New" else "Full", fontSize = 12.sp)
+                                        Spacer(Modifier.height(12.dp))
+                                        activity.subTasks.forEach { subTask -> SubTaskItem(subTask, { onEditSubTask(subTask) }, { onDeleteSubTask(subTask.subtaskId) }); Spacer(Modifier.height(8.dp)) }
+                                        if (activity.subTasks.isEmpty()) { Text("No sub-tasks defined.", style = MaterialTheme.typography.bodySmall, color = Color.Gray, modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp), textAlign = TextAlign.Center) }
+                                    }
+                                }
+
+                                Spacer(Modifier.height(16.dp))
+
+                                // Attachments Section
+                                Surface(color = SoftGray.copy(alpha = 0.6f), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray.copy(alpha = 0.5f))) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.Info, null, modifier = Modifier.size(16.dp), tint = MutedBlue)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("ATTACHMENTS", style = MaterialTheme.typography.labelLarge, color = MutedBlue, fontWeight = FontWeight.ExtraBold)
+                                            }
+                                            TextButton(onClick = { onAddAttachment(activity.actionNumber) }, colors = ButtonDefaults.textButtonColors(contentColor = MutedBlue)) {
+                                                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
+                                                Text("Add File", fontSize = 12.sp)
+                                            }
                                         }
-                                    }
-                                    Spacer(Modifier.height(12.dp))
-                                    activity.subTasks.forEach { subTask -> 
-                                        SubTaskItem(subTask, { onEditSubTask(subTask) }, { onDeleteSubTask(subTask.subtaskId) })
-                                        Spacer(Modifier.height(8.dp)) 
-                                    }
-                                    if (activity.subTasks.isEmpty()) {
-                                        Text("No sub-tasks defined.", style = MaterialTheme.typography.bodySmall, color = Color.Gray, modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp), textAlign = TextAlign.Center)
+                                        Spacer(Modifier.height(12.dp))
+                                        activity.attachments.forEach { attachment -> AttachmentItem(attachment, { onDeleteAttachment(attachment.attachmentId) }); Spacer(Modifier.height(8.dp)) }
+                                        if (activity.attachments.isEmpty()) { Text("No file attachments.", style = MaterialTheme.typography.bodySmall, color = Color.Gray, modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp), textAlign = TextAlign.Center) }
                                     }
                                 }
                             }
                         }
-                        
+
                         if (activity.actionResponse.isNotEmpty()) {
                             HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
                             Text("ACTION RESPONSE", style = MaterialTheme.typography.labelLarge, color = Color.Gray, fontWeight = FontWeight.Bold)
@@ -441,11 +457,29 @@ fun ActivityItem(activity: Activity, users: List<User>, isExpanded: Boolean, onT
 }
 
 @Composable
+fun AttachmentItem(attachment: Attachment, onDelete: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color.White,
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray)
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Info, null, modifier = Modifier.size(24.dp), tint = MutedBlue)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(attachment.fileName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = DarkBlueGray)
+                Text("${attachment.fileSize} • ${attachment.fileType.uppercase()} • By ${attachment.uploadedBy}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Delete, null, tint = Color(0xFFE74C3C), modifier = Modifier.size(16.dp)) }
+        }
+    }
+}
+
+@Composable
 fun SubTaskItem(subTask: SubTask, onEdit: () -> Unit, onDelete: () -> Unit) {
     var showExplanation by remember { mutableStateOf(false) }
     val statusColor = Utils.getStatusColor(subTask.status)
-    
-    // Distinct asymmetric shape
     val subTaskShape = RoundedCornerShape(topStart = 4.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 24.dp)
 
     Surface(
@@ -456,7 +490,6 @@ fun SubTaskItem(subTask: SubTask, onEdit: () -> Unit, onDelete: () -> Unit) {
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Vertical Pill Status Indicator
                 Box(modifier = Modifier.width(5.dp).height(30.dp).clip(RoundedCornerShape(3.dp)).background(statusColor))
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -466,7 +499,6 @@ fun SubTaskItem(subTask: SubTask, onEdit: () -> Unit, onDelete: () -> Unit) {
                         Spacer(Modifier.width(4.dp))
                         Text(subTask.assignedTo, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                         Spacer(Modifier.width(12.dp))
-                        // Progress Badge
                         Surface(color = SoftGray, shape = RoundedCornerShape(4.dp)) {
                             Text("${subTask.weight * 25}%", modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = DarkBlueGray, fontWeight = FontWeight.Bold)
                         }
@@ -522,11 +554,11 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
     var priorityExpanded by remember { mutableStateOf(false) }
     var selectedTabIndex by remember { mutableStateOf(0) }
     val dropdownColors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, focusedContainerColor = Color.White, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue)
-    
+
     val currentChannel = remember(channelState, channelList) { channelList.find { it.name == channelState } }
     val filteredSubChannels = remember(currentChannel, subChannelList) { currentChannel?.let { ch -> subChannelList.filter { it.channelId == ch.id } } ?: emptyList() }
     val filteredCategories = remember(currentChannel, categoryList) { currentChannel?.let { ch -> categoryList.filter { it.channelId == ch.id } } ?: emptyList() }
-    
+
     val currentCategory = remember(categoryState, filteredCategories) { filteredCategories.find { it.name == categoryState } }
     val filteredSubCategories = remember(currentCategory, subCategoryList) { currentCategory?.let { cat -> subCategoryList.filter { it.categoryId == cat.id } } ?: emptyList() }
 
@@ -616,7 +648,7 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
         Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
-            Button(enabled = assignedToState.isNotEmpty() && descState.isNotBlank() && channelState.isNotBlank() && subChannelState.isNotBlank() && categoryState.isNotBlank() && subCategoryState.isNotBlank() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(), onClick = { onConfirm(Activity(actionNumber = activity?.actionNumber ?: "", assignedTo = assignedToState, description = descState, channel = channelState, subChannel = subChannelState, category = categoryState, subCategory = subCategoryState, subCategory2 = subCategory2State, completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%", actionStatus = statusState, targetDate = "$selectedDay/$selectedMonth/$selectedYear", actionResponse = actionResponseState, priority = priorityState, lastUpdatedBy = activity?.lastUpdatedBy ?: "", subTasks = activity?.subTasks ?: emptyList())) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)) { Text("Save Action Profile", fontWeight = FontWeight.Bold) }
+            Button(enabled = assignedToState.isNotEmpty() && descState.isNotBlank() && channelState.isNotBlank() && subChannelState.isNotBlank() && categoryState.isNotBlank() && subCategoryState.isNotBlank() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(), onClick = { onConfirm(Activity(actionNumber = activity?.actionNumber ?: "", assignedTo = assignedToState, description = descState, channel = channelState, subChannel = subChannelState, category = categoryState, subCategory = subCategoryState, subCategory2 = subCategory2State, completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%", actionStatus = statusState, targetDate = "$selectedDay/$selectedMonth/$selectedYear", actionResponse = actionResponseState, priority = priorityState, lastUpdatedBy = activity?.lastUpdatedBy ?: "", subTasks = activity?.subTasks ?: emptyList(), attachments = activity?.attachments ?: emptyList())) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)) { Text("Save Action Profile", fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -663,10 +695,10 @@ fun SubTaskDialog(subTask: SubTask?, actionId: String, staffList: List<String>, 
                 }
                 ExposedDropdownMenuBox(expanded = weightExpanded, onExpandedChange = { weightExpanded = it }, modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(value = "Weight: $weight (${weight * 25}%)", onValueChange = {}, readOnly = true, label = { Text("Task Importance (Weight)") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = weightExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
-                    ExposedDropdownMenu(expanded = weightExpanded, onDismissRequest = { weightExpanded = false }, modifier = Modifier.background(Color.White)) { 
-                        (1..availableWeight).forEach { w -> 
-                            DropdownMenuItem(text = { Text("Weight: $w (${w * 25}%)") }, onClick = { weight = w; weightExpanded = false }) 
-                        } 
+                    ExposedDropdownMenu(expanded = weightExpanded, onDismissRequest = { weightExpanded = false }, modifier = Modifier.background(Color.White)) {
+                        (1..availableWeight).forEach { w ->
+                            DropdownMenuItem(text = { Text("Weight: $w (${w * 25}%)") }, onClick = { weight = w; weightExpanded = false })
+                        }
                     }
                 }
                 OutlinedTextField(value = explanation, onValueChange = { explanation = it }, label = { Text("Explanation") }, modifier = Modifier.fillMaxWidth(), minLines = 4, shape = RoundedCornerShape(8.dp), colors = dropdownColors)
@@ -674,5 +706,61 @@ fun SubTaskDialog(subTask: SubTask?, actionId: String, staffList: List<String>, 
         },
         confirmButton = { Button(enabled = assignedTo.isNotBlank() && taskName.isNotBlank() && weight > 0, onClick = { onConfirm(SubTask(subtaskId = subTask?.subtaskId ?: "SUB-${actionId.substringAfter("ACT-")}-${(10..99).random()}", actionId = actionId, assignedTo = assignedTo, taskName = taskName, explanation = explanation, status = status, weight = weight)) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp)) { Text(if (subTask == null) "Create Sub-Task" else "Save Changes") } },
         dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") } }, containerColor = Color.White, shape = RoundedCornerShape(12.dp)
+    )
+}
+
+@Composable
+fun AttachmentDialog(
+    actionId: String,
+    currentUser: User?,
+    viewModel: AppViewModel, // 1. Added the viewModel parameter
+    onDismiss: () -> Unit,
+    onConfirm: (Attachment) -> Unit
+) {
+    // Note: Since you are using pickAndAddAttachment, these variables
+    // are technically not needed anymore because the file picker gets this info!
+    var fileName by remember { mutableStateOf("") }
+    var fileType by remember { mutableStateOf("pdf") }
+    var fileSize by remember { mutableStateOf("1.2 MB") }
+
+    val dropdownColors = OutlinedTextFieldDefaults.colors(
+        unfocusedContainerColor = SoftGray,
+        focusedContainerColor = Color.White,
+        unfocusedBorderColor = Color.Transparent,
+        focusedBorderColor = MutedBlue
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Attachment", fontWeight = FontWeight.Bold, color = DarkBlueGray) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Action ID: $actionId", style = MaterialTheme.typography.labelMedium, color = MutedBlue)
+                Text("Click the button below to select a file from your device.")
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = true,
+                onClick = {
+                    // 1. ADD THIS PRINT STATEMENT
+                    println("UI_DEBUG: Button Clicked! Calling ViewModel for Action: $actionId")
+
+                    viewModel.pickAndAddAttachment(actionId)
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = MutedBlue),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text("Pick & Add File")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) {
+                Text("Cancel")
+            }
+        },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(12.dp)
     )
 }

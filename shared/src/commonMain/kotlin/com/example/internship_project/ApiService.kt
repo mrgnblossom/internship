@@ -27,16 +27,20 @@ class ApiService {
         }
     }
 
-    private val baseUrl = "http://localhost:3001/activities"
-    private val staffUrl = "http://localhost:3001/staff"
-    private val statusUrl = "http://localhost:3001/status"
-    private val subTasksUrl = "http://localhost:3001/subtasks"
-    private val channelsUrl = "http://localhost:3001/channels"
-    private val subChannelsUrl = "http://localhost:3001/sub_channels"
-    private val categoriesUrl = "http://localhost:3001/categories"
-    private val subCategoriesUrl = "http://localhost:3001/sub_categories"
-    private val credentialsUrl = "http://localhost:3001/credentials"
-    private val priorityUrl = "http://localhost:3001/priority"
+    private val host = "localhost"
+    private val port = "3001"
+
+    private val baseUrl = "http://$host:$port/activities"
+    private val staffUrl = "http://$host:$port/staff"
+    private val statusUrl = "http://$host:$port/status"
+    private val subTasksUrl = "http://$host:$port/subtasks"
+    private val channelsUrl = "http://$host:$port/channels"
+    private val subChannelsUrl = "http://$host:$port/sub_channels"
+    private val categoriesUrl = "http://$host:$port/categories"
+    private val subCategoriesUrl = "http://$host:$port/sub_categories"
+    private val credentialsUrl = "http://$host:$port/credentials"
+    private val priorityUrl = "http://$host:$port/priority"
+    private val attachmentsUrl = "http://$host:$port/attachments"
 
     suspend fun getActivities(): List<Activity> {
         val response = try {
@@ -248,6 +252,39 @@ class ApiService {
         }
     }
 
+    suspend fun getAttachments(): List<Attachment> {
+        val response = try {
+            client.get(attachmentsUrl)
+        } catch (e: Exception) {
+            return emptyList()
+        }
+
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
+
+        return try {
+            val element = json.parseToJsonElement(bodyString)
+            // Use the flexible serializer to handle camelCase/snake_case and single objects
+            when {
+                element is JsonArray -> {
+                    json.decodeFromJsonElement(FlexibleAttachmentListSerializer, element)
+                }
+                element is JsonObject -> {
+                    if (element.containsKey("attachments")) {
+                        json.decodeFromJsonElement(FlexibleAttachmentListSerializer, element["attachments"]!!)
+                    } else {
+                        // Decode as a single-element list using the flexible list serializer
+                        json.decodeFromJsonElement(FlexibleAttachmentListSerializer, element)
+                    }
+                }
+                else -> emptyList()
+            }
+        } catch (e: Exception) {
+            println("Decoding Error in getAttachments: ${e.message}")
+            emptyList()
+        }
+    }
+
     suspend fun addActivity(activity: Activity) {
         client.post(baseUrl) {
             contentType(ContentType.Application.Json)
@@ -261,6 +298,20 @@ class ApiService {
             setBody(subTask)
         }
     }
+
+    suspend fun addAttachment(attachment: Attachment): Boolean {
+        return try {
+            val response = client.post(attachmentsUrl) {
+                contentType(ContentType.Application.Json)
+                setBody(attachment)
+            }
+            response.status.isSuccess()
+        } catch (e: Exception) {
+            println("Error adding attachment: ${e.message}")
+            false
+        }
+    }
+
 
     suspend fun updateActivity(activity: Activity) {
         client.put("$baseUrl/${activity.actionNumber}") {
@@ -282,5 +333,9 @@ class ApiService {
 
     suspend fun deleteSubTask(id: String) {
         client.delete("$subTasksUrl/$id")
+    }
+
+    suspend fun deleteAttachment(id: String) {
+        client.delete("$attachmentsUrl/$id")
     }
 }
