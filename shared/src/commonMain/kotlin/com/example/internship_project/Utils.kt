@@ -43,6 +43,69 @@ object Utils {
         return target != null && current != null && target == current
     }
 
+    /**
+     * Checks if the target date is within the next [days] from now.
+     */
+    fun isWithinNextDays(date: String, days: Int): Boolean {
+        if (date.isBlank()) return false
+        val targetTs = getTimestamp(date) ?: 0L
+        val currentTs = getTimestamp(getPlatform().currentDate) ?: 0L
+        
+        val diff = targetTs - currentTs
+        val daysMs = days * 86400000L
+        return diff in 0..daysMs
+    }
+
+    /**
+     * Converts dd/mm/yyyy to a timestamp (milliseconds).
+     * Simplified crude calculation for consistency in filtering.
+     */
+    fun getTimestamp(date: String): Long? {
+        val parts = parseDate(date) ?: return null
+        val year = parts.third
+        val month = parts.second
+        val day = parts.first
+        
+        // Base: Jan 1, 1970
+        var totalDays = (year - 1970) * 365 + (year - 1968) / 4
+        val monthDays = listOf(31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+        for (i in 0 until month - 1) {
+            totalDays += monthDays[i]
+        }
+        totalDays += day - 1
+        
+        return totalDays * 86400000L
+    }
+
+    /**
+     * Converts timestamp back to dd/mm/yyyy string.
+     */
+    fun formatDate(timestamp: Long): String {
+        var totalDays = timestamp / 86400000L
+        var year = 1970
+        while (true) {
+            val daysInYear = if (year % 4 == 0) 366 else 365
+            if (totalDays < daysInYear) break
+            totalDays -= daysInYear
+            year++
+        }
+        
+        var month = 1
+        val monthDays = if (year % 4 == 0) 
+            listOf(31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+        else 
+            listOf(31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+            
+        for (days in monthDays) {
+            if (totalDays < days) break
+            totalDays -= days
+            month++
+        }
+        
+        val day = totalDays + 1
+        return "${day.toString().padStart(2, '0')}/${month.toString().padStart(2, '0')}/$year"
+    }
+
     fun parseDate(date: String): Triple<Int, Int, Int>? {
         return try {
             val parts = if (date.contains("/")) date.split("/") else date.split("-")

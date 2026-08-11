@@ -113,138 +113,6 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
 }
 
 @Composable
-fun ChannelSidebar(
-    channels: List<Channel>,
-    selectedChannel: String,
-    onChannelSelect: (String) -> Unit,
-    subChannels: List<SubChannel>,
-    selectedSubChannel: String,
-    onSubChannelSelect: (String) -> Unit,
-    categories: List<Category>,
-    selectedCategory: String,
-    onCategorySelect: (String) -> Unit,
-    subCategories: List<SubCategory>,
-    selectedSubCategory: String,
-    onSubCategorySelect: (String) -> Unit,
-    showMyActionsOnly: Boolean,
-    onMyActionsToggle: (Boolean) -> Unit,
-    selectedStatus: String,
-    onStatusSelect: (String) -> Unit,
-    onAddAction: () -> Unit,
-    isGuest: Boolean = false
-) {
-    Surface(modifier = Modifier.width(260.dp).fillMaxHeight(), color = Color.White, tonalElevation = 1.dp) {
-        Column(modifier = Modifier.padding(16.dp).fillMaxHeight()) {
-            Text("PERSONAL", style = MaterialTheme.typography.labelLarge, color = Color.Gray, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !isGuest) { onMyActionsToggle(!showMyActionsOnly) },
-                color = if (showMyActionsOnly) MutedBlue else Color.Transparent, shape = RoundedCornerShape(8.dp)
-            ) {
-                Row(modifier = Modifier.padding(12.dp).graphicsLayer(alpha = if (isGuest) 0.5f else 1f), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Person, null, tint = if (showMyActionsOnly) Color.White else MutedBlue, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text("My Actions", style = MaterialTheme.typography.bodyMedium, color = if (showMyActionsOnly) Color.White else DarkBlueGray, fontWeight = if (showMyActionsOnly) FontWeight.Bold else FontWeight.Medium)
-                }
-            }
-            if (isGuest) Text("Login to see your actions", style = MaterialTheme.typography.labelSmall, color = Color.Gray, modifier = Modifier.padding(start = 12.dp, top = 4.dp))
-            Spacer(Modifier.height(24.dp))
-            Text("QUICK FILTERS", style = MaterialTheme.typography.labelLarge, color = Color.Gray, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
-            QuickFilterItem("Overdue", Icons.Default.Warning, selectedStatus == "Overdue", Color(0xFFE74C3C)) { onStatusSelect(if (selectedStatus == "Overdue") "All" else "Overdue") }
-            QuickFilterItem("Due Today", Icons.Default.DateRange, selectedStatus == "Due Today", Color(0xFFF1C40F)) { onStatusSelect(if (selectedStatus == "Due Today") "All" else "Due Today") }
-            QuickFilterItem("Urgent", Icons.Default.Star, selectedStatus == "Urgent", Color(0xFFE67E22)) { onStatusSelect(if (selectedStatus == "Urgent") "All" else "Urgent") }
-            Spacer(Modifier.height(24.dp))
-            Text("CHANNELS", style = MaterialTheme.typography.labelLarge, color = Color.Gray, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
-            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ChannelItem("All", selectedChannel == "All" && !showMyActionsOnly) { onChannelSelect("All"); onMyActionsToggle(false) }
-                channels.forEach { channel ->
-                    val isSelected = selectedChannel == channel.name && !showMyActionsOnly
-                    Column {
-                        ChannelItem(channel.name, isSelected) {
-                            onChannelSelect(if (isSelected) "All" else channel.name)
-                            onMyActionsToggle(false)
-                        }
-                        AnimatedVisibility(visible = isSelected) {
-                            Column(modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp)) {
-                                Text("SUB-CHANNELS", style = MaterialTheme.typography.labelSmall, color = MutedBlue, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
-                                SubChannelFilterItem("All Sub-Channels", selectedSubChannel == "All") { onSubChannelSelect("All") }
-                                subChannels.filter { it.channelId == channel.id }.forEach { sub ->
-                                    SubChannelFilterItem(sub.name, selectedSubChannel == sub.name) { onSubChannelSelect(sub.name) }
-                                }
-
-                                Spacer(Modifier.height(12.dp))
-                                Text("CATEGORIES", style = MaterialTheme.typography.labelSmall, color = MutedBlue, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
-                                SubChannelFilterItem("All Categories", selectedCategory == "All") { onCategorySelect("All") }
-                                categories.filter { it.channelId == channel.id }.forEach { cat ->
-                                    Column {
-                                        val isCatSelected = selectedCategory == cat.name
-                                        SubChannelFilterItem(cat.name, isCatSelected) { onCategorySelect(if (isCatSelected) "All" else cat.name) }
-                                        AnimatedVisibility(visible = isCatSelected) {
-                                            Column(modifier = Modifier.padding(start = 16.dp, top = 2.dp, bottom = 4.dp)) {
-                                                SubChannelFilterItem("All Sub-Categories", selectedSubCategory == "All") { onSubCategorySelect("All") }
-                                                subCategories.filter { it.categoryId == cat.id }.forEach { subCat ->
-                                                    SubChannelFilterItem(subCat.name, selectedSubCategory == subCat.name) { onSubCategorySelect(subCat.name) }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = onAddAction, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MutedBlue),
-                contentPadding = PaddingValues(vertical = 14.dp), shape = RoundedCornerShape(10.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
-            ) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("New Action", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
-        }
-    }
-}
-
-@Composable
-fun ChannelItem(name: String, isSelected: Boolean, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        color = if (isSelected) MutedBlue else Color.Transparent, shape = RoundedCornerShape(8.dp)
-    ) {
-        Text(name, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = if (isSelected) Color.White else DarkBlueGray, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium)
-    }
-}
-
-@Composable
-fun SubChannelFilterItem(name: String, isSelected: Boolean, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        color = if (isSelected) MutedBlue.copy(alpha = 0.1f) else Color.Transparent, shape = RoundedCornerShape(6.dp)
-    ) {
-        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (isSelected) MutedBlue else Color.LightGray))
-            Spacer(Modifier.width(10.dp))
-            Text(name, style = MaterialTheme.typography.labelMedium, color = if (isSelected) MutedBlue else Color.Gray, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
-        }
-    }
-}
-
-@Composable
-fun QuickFilterItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, isSelected: Boolean, color: Color, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        color = if (isSelected) color.copy(alpha = 0.1f) else Color.Transparent, shape = RoundedCornerShape(8.dp), border = if (isSelected) androidx.compose.foundation.BorderStroke(1.dp, color) else null
-    ) {
-        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = if (isSelected) color else MutedBlue, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = if (isSelected) color else DarkBlueGray, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium)
-        }
-    }
-}
-
-@Composable
 fun CircularHaloProgress(progress: Float, label: String, value: String, color: Color, onSelect: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     Box(contentAlignment = Alignment.Center, modifier = modifier.size(160.dp).then(if (onSelect != null) Modifier.clip(CircleShape).clickable { onSelect() } else Modifier)) {
         Canvas(modifier = Modifier.fillMaxSize().padding(14.dp)) {
@@ -279,18 +147,106 @@ fun ActivityDashboard(activities: List<Activity>, statusList: List<String>, onSt
 }
 
 @Composable
-fun FilterBar(searchQuery: String, onSearchChange: (String) -> Unit, selectedStatus: String, onStatusChange: (String) -> Unit, selectedStaff: String, onStaffChange: (String) -> Unit, selectedSortOrder: String, onSortOrderChange: (String) -> Unit, statusOptions: List<String>, staffOptions: List<String>, onReset: () -> Unit) {
+fun FilterBar(
+    searchQuery: String, 
+    onSearchChange: (String) -> Unit, 
+    selectedStatus: String, 
+    onStatusChange: (String) -> Unit, 
+    selectedStaff: String, 
+    onStaffChange: (String) -> Unit, 
+    selectedSortOrder: String, 
+    onSortOrderChange: (String) -> Unit,
+    startDate: Long?,
+    endDate: Long?,
+    onOpenDatePicker: () -> Unit,
+    selectedChannel: String,
+    onChannelChange: (String) -> Unit,
+    channelOptions: List<String>,
+    selectedSubChannel: String,
+    onSubChannelChange: (String) -> Unit,
+    subChannelOptions: List<String>,
+    selectedCategory: String,
+    onCategoryChange: (String) -> Unit,
+    categoryOptions: List<String>,
+    selectedSubCategory: String,
+    onSubCategoryChange: (String) -> Unit,
+    subCategoryOptions: List<String>,
+    statusOptions: List<String>, 
+    staffOptions: List<String>, 
+    onReset: () -> Unit,
+    onExport: () -> Unit
+) {
     Surface(color = Color.White, modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 1f)) {
-        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(
-                value = searchQuery, onValueChange = onSearchChange, modifier = Modifier.weight(1.5f), placeholder = { Text("Search actions...", fontSize = 13.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(18.dp), tint = MutedBlue) },
-                singleLine = true, shape = RoundedCornerShape(10.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, focusedContainerColor = Color.White, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue)
-            )
-            FilterDropdown("Status / Filter", selectedStatus, statusOptions, onStatusChange, Modifier.weight(1f))
-            FilterDropdown("Lead", selectedStaff, staffOptions, onStaffChange, Modifier.weight(1f))
-            FilterDropdown("Sort By ID", selectedSortOrder, listOf("Lately Added", "Firstly Added"), onSortOrderChange, Modifier.weight(1f))
-            IconButton(onClick = onReset, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.Refresh, "Reset", tint = MutedBlue, modifier = Modifier.size(22.dp)) }
+        Column(modifier = Modifier.padding(16.dp)) {
+            // Row 1: Search Bar (Whole row) + Reset and Export Buttons
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = searchQuery, onValueChange = onSearchChange, modifier = Modifier.weight(1f), placeholder = { Text("Search by description or ID...", fontSize = 14.sp) },
+                    leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(20.dp), tint = MutedBlue) },
+                    singleLine = true, shape = RoundedCornerShape(10.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, focusedContainerColor = Color.White, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Button(
+                    onClick = onReset, 
+                    colors = ButtonDefaults.buttonColors(containerColor = MutedBlue.copy(alpha = 0.1f), contentColor = MutedBlue),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Reset Filters", fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = onExport, 
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF27AE60).copy(alpha = 0.1f), contentColor = Color(0xFF27AE60)),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Icon(Icons.Default.Share, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Export Records", fontWeight = FontWeight.Bold)
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            // Row 2: Status, Responsible Lead, Date Scope, and Sort By
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilterDropdown("Status", selectedStatus, statusOptions, onStatusChange, Modifier.weight(1f))
+                FilterDropdown("Lead", selectedStaff, staffOptions, onStaffChange, Modifier.weight(1f))
+                
+                // Date Picker Field
+                val dateText = remember(startDate, endDate) {
+                    if (startDate == null) "All Time"
+                    else if (endDate == null) Utils.formatDate(startDate)
+                    else "${Utils.formatDate(startDate)} - ${Utils.formatDate(endDate)}"
+                }
+                
+                OutlinedTextField(
+                    value = dateText,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Target Date Filter", fontSize = 10.sp, color = MutedBlue) },
+                    trailingIcon = { Icon(Icons.Default.DateRange, null, modifier = Modifier.clickable { onOpenDatePicker() }.size(18.dp), tint = MutedBlue) },
+                    modifier = Modifier.weight(1f).clickable { onOpenDatePicker() },
+                    textStyle = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, focusedContainerColor = Color.White, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue)
+                )
+
+                FilterDropdown("Sort By", selectedSortOrder, listOf("Lately Added", "Firstly Added"), onSortOrderChange, Modifier.weight(1f))
+            }
+            
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            // Row 3: Channel, Sub-Channel, Category, and Sub-Category
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilterDropdown("Channel", selectedChannel, channelOptions, onChannelChange, Modifier.weight(1f))
+                FilterDropdown("Sub-Channel", selectedSubChannel, subChannelOptions, onSubChannelChange, Modifier.weight(1f))
+                FilterDropdown("Category", selectedCategory, categoryOptions, onCategoryChange, Modifier.weight(1f))
+                FilterDropdown("Sub-Category", selectedSubCategory, subCategoryOptions, onSubCategoryChange, Modifier.weight(1f))
+            }
         }
     }
 }
@@ -334,7 +290,20 @@ fun FilterDropdown(label: String, selected: String, options: List<String>, onSel
 }
 
 @Composable
-fun ActivityItem(activity: Activity, users: List<User>, isExpanded: Boolean, onToggleExpansion: () -> Unit, onEdit: (Activity) -> Unit, onDelete: (Activity) -> Unit, onAddSubTask: (String) -> Unit, onEditSubTask: (SubTask) -> Unit, onDeleteSubTask: (String) -> Unit, onAddAttachment: (String) -> Unit, onDeleteAttachment: (String) -> Unit) {
+fun ActivityItem(
+    activity: Activity, 
+    users: List<User>, 
+    isExpanded: Boolean, 
+    onToggleExpansion: () -> Unit, 
+    onEdit: (Activity) -> Unit, 
+    onDelete: (Activity) -> Unit, 
+    onAddSubTask: (String) -> Unit, 
+    onEditSubTask: (SubTask) -> Unit, 
+    onDeleteSubTask: (String) -> Unit, 
+    onAddAttachment: (String) -> Unit, 
+    onDeleteAttachment: (String) -> Unit,
+    onOpenAttachment: (Attachment) -> Unit
+) {
     val rotationState by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f)
     val statusColor = Utils.getStatusColor(activity.actionStatus)
     val isOverdueAction = remember(activity.targetDate, activity.actionStatus) { activity.actionStatus.lowercase() != "finished" && Utils.isOverdue(activity.targetDate) }
@@ -437,7 +406,14 @@ fun ActivityItem(activity: Activity, users: List<User>, isExpanded: Boolean, onT
                                             }
                                         }
                                         Spacer(Modifier.height(12.dp))
-                                        activity.attachments.forEach { attachment -> AttachmentItem(attachment, { onDeleteAttachment(attachment.attachmentId) }); Spacer(Modifier.height(8.dp)) }
+                                        activity.attachments.forEach { attachment -> 
+                                            AttachmentItem(
+                                                attachment = attachment, 
+                                                onClick = { onOpenAttachment(attachment) },
+                                                onDelete = { onDeleteAttachment(attachment.attachmentId) }
+                                            )
+                                            Spacer(Modifier.height(8.dp)) 
+                                        }
                                         if (activity.attachments.isEmpty()) { Text("No file attachments.", style = MaterialTheme.typography.bodySmall, color = Color.Gray, modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp), textAlign = TextAlign.Center) }
                                     }
                                 }
@@ -457,9 +433,9 @@ fun ActivityItem(activity: Activity, users: List<User>, isExpanded: Boolean, onT
 }
 
 @Composable
-fun AttachmentItem(attachment: Attachment, onDelete: () -> Unit) {
+fun AttachmentItem(attachment: Attachment, onClick: () -> Unit, onDelete: () -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable { onClick() },
         color = Color.White,
         shape = RoundedCornerShape(12.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray)
@@ -506,7 +482,7 @@ fun SubTaskItem(subTask: SubTask, onEdit: () -> Unit, onDelete: () -> Unit) {
                 }
                 Row {
                     IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Edit, null, tint = MutedBlue, modifier = Modifier.size(18.dp)) }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Delete, null, tint = Color(0xFFE74C3C), modifier = Modifier.size(16.dp)) }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Delete, null, tint = Color(0xFFE74C3C), modifier = Modifier.size(18.dp)) }
                 }
             }
             if (showExplanation && subTask.explanation.isNotBlank()) {
@@ -557,9 +533,8 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
 
     val currentChannel = remember(channelState, channelList) { channelList.find { it.name == channelState } }
     val filteredSubChannels = remember(currentChannel, subChannelList) { currentChannel?.let { ch -> subChannelList.filter { it.channelId == ch.id } } ?: emptyList() }
-    val filteredCategories = remember(currentChannel, categoryList) { currentChannel?.let { ch -> categoryList.filter { it.channelId == ch.id } } ?: emptyList() }
-
-    val currentCategory = remember(categoryState, filteredCategories) { filteredCategories.find { it.name == categoryState } }
+    
+    val currentCategory = remember(categoryState, categoryList) { categoryList.find { it.name == categoryState } }
     val filteredSubCategories = remember(currentCategory, subCategoryList) { currentCategory?.let { cat -> subCategoryList.filter { it.categoryId == cat.id } } ?: emptyList() }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp).background(Color.White, RoundedCornerShape(12.dp)).graphicsLayer(shadowElevation = 2f).padding(16.dp)) {
@@ -621,7 +596,7 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     ExposedDropdownMenuBox(expanded = channelExpanded, onExpandedChange = { channelExpanded = it }, modifier = Modifier.weight(1f)) {
                         OutlinedTextField(value = channelState, onValueChange = {}, readOnly = true, label = { Text("Channel (Required)") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = channelExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
-                        ExposedDropdownMenu(expanded = channelExpanded, onDismissRequest = { channelExpanded = false }, modifier = Modifier.background(Color.White)) { channelList.forEach { channel -> DropdownMenuItem(text = { Text(channel.name) }, onClick = { channelState = channel.name; subChannelState = ""; categoryState = ""; subCategoryState = ""; channelExpanded = false }) } }
+                        ExposedDropdownMenu(expanded = channelExpanded, onDismissRequest = { channelExpanded = false }, modifier = Modifier.background(Color.White)) { channelList.forEach { channel -> DropdownMenuItem(text = { Text(channel.name) }, onClick = { channelState = channel.name; subChannelState = ""; channelExpanded = false }) } }
                     }
                     ExposedDropdownMenuBox(expanded = subChannelExpanded, onExpandedChange = { subChannelExpanded = it }, modifier = Modifier.weight(1f)) {
                         OutlinedTextField(value = subChannelState, onValueChange = {}, readOnly = true, label = { Text("Sub-Channel (Required)") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subChannelExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors, placeholder = { if (channelState.isBlank()) Text("Select channel first") })
@@ -629,8 +604,8 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
                     }
                 }
                 ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }, modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(value = categoryState, onValueChange = {}, readOnly = true, label = { Text("Category (Required)") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors, placeholder = { if (channelState.isBlank()) Text("Select channel first") })
-                    ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }, modifier = Modifier.background(Color.White)) { if (filteredCategories.isEmpty()) DropdownMenuItem(text = { Text(if (channelState.isBlank()) "Select channel first" else "No categories available", color = Color.Gray, fontSize = 12.sp) }, onClick = { categoryExpanded = false }) else filteredCategories.forEach { cat -> DropdownMenuItem(text = { Text(cat.name) }, onClick = { categoryState = cat.name; subCategoryState = ""; categoryExpanded = false }) } }
+                    OutlinedTextField(value = categoryState, onValueChange = {}, readOnly = true, label = { Text("Category (Required)") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
+                    ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }, modifier = Modifier.background(Color.White)) { categoryList.forEach { cat -> DropdownMenuItem(text = { Text(cat.name) }, onClick = { categoryState = cat.name; subCategoryState = ""; categoryExpanded = false }) } }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     ExposedDropdownMenuBox(expanded = subCategoryExpanded, onExpandedChange = { subCategoryExpanded = it }, modifier = Modifier.weight(1f)) {
@@ -758,6 +733,84 @@ fun AttachmentDialog(
         dismissButton = {
             TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) {
                 Text("Cancel")
+            }
+        },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(12.dp)
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateFilterDialog(
+    initialStartDate: Long?,
+    initialEndDate: Long?,
+    onDismiss: () -> Unit,
+    onConfirm: (Long?, Long?) -> Unit
+) {
+    var selectedTab by remember { mutableStateOf(if (initialEndDate != null && initialStartDate != initialEndDate) 1 else 0) }
+    
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = initialStartDate ?: System.currentTimeMillis()
+    )
+    val dateRangePickerState = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initialStartDate,
+        initialSelectedEndDateMillis = initialEndDate
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                if (selectedTab == 0) {
+                    onConfirm(datePickerState.selectedDateMillis, datePickerState.selectedDateMillis)
+                } else {
+                    onConfirm(dateRangePickerState.selectedStartDateMillis, dateRangePickerState.selectedEndDateMillis)
+                }
+            }) { Text("Apply Filter") }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                onConfirm(null, null)
+            }) { Text("Clear") }
+        },
+        title = { 
+            Column {
+                Text("Select Date Filter", fontWeight = FontWeight.Bold, color = DarkBlueGray)
+                TabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent, contentColor = MutedBlue) {
+                    Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Specific Date", fontWeight = FontWeight.Bold) })
+                    Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Date Interval", fontWeight = FontWeight.Bold) })
+                }
+            }
+        },
+        text = {
+            Box(modifier = Modifier.height(450.dp).width(400.dp)) {
+                if (selectedTab == 0) {
+                    DatePicker(
+                        state = datePickerState,
+                        title = null,
+                        headline = null,
+                        showModeToggle = false,
+                        colors = DatePickerDefaults.colors(
+                            selectedDayContainerColor = MutedBlue,
+                            todayContentColor = MutedBlue,
+                            todayDateBorderColor = MutedBlue
+                        )
+                    )
+                } else {
+                    DateRangePicker(
+                        state = dateRangePickerState,
+                        title = null,
+                        headline = null,
+                        showModeToggle = false,
+                        colors = DatePickerDefaults.colors(
+                            selectedDayContainerColor = MutedBlue,
+                            todayContentColor = MutedBlue,
+                            todayDateBorderColor = MutedBlue,
+                            dayInSelectionRangeContainerColor = MutedBlue.copy(alpha = 0.1f)
+                        )
+                    )
+                }
             }
         },
         containerColor = Color.White,

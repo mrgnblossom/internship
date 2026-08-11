@@ -1,6 +1,14 @@
 package com.example.internship_project
 
+import androidx.compose.animation.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -8,19 +16,19 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.unit.dp
+import internship_project.shared.generated.resources.*
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import internship_project.shared.generated.resources.*
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun App() {
     val lightColorScheme = lightColorScheme(
@@ -56,6 +64,9 @@ fun App() {
                 }
             )
         } else {
+            var isSidebarVisible by remember { mutableStateOf(false) }
+            var showDateFilterDialog by remember { mutableStateOf(false) }
+
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -82,22 +93,14 @@ fun App() {
                                 IconButton(onClick = { viewModel.currentScreen = Screen.Dashboard }) {
                                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back))
                                 }
+                            } else {
+                                IconButton(onClick = { isSidebarVisible = !isSidebarVisible }) {
+                                    Icon(Icons.Default.Menu, contentDescription = "Menu")
+                                }
                             }
                         },
                         actions = {
                             if (viewModel.currentScreen == Screen.Dashboard) {
-                                // Export Button
-                                IconButton(onClick = {
-                                    val filtered = viewModel.getFilteredActivities()
-                                    val csvContent = Utils.convertToCSV(filtered, viewModel.userCredentials)
-                                    // This will now open a Save Dialog on Desktop
-                                    getPlatform().saveFile("exported_actions.csv", csvContent)
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(exportInitiatedMsg)
-                                    }
-                                }) {
-                                    Icon(Icons.Default.Share, contentDescription = stringResource(Res.string.export_description))
-                                }
                                 IconButton(onClick = { viewModel.refresh() }) {
                                     Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.refresh))
                                 }
@@ -121,14 +124,12 @@ fun App() {
                         Screen.Dashboard -> {
                             val filteredActivities = viewModel.getFilteredActivities()
                             
-                            // Scroll to top when sorting changes
                             LaunchedEffect(viewModel.selectedSortOrder) {
                                 if (filteredActivities.isNotEmpty()) {
                                     listState.animateScrollToItem(0)
                                 }
                             }
 
-                            // Scroll to last edited action
                             LaunchedEffect(viewModel.lastEditedActionId, filteredActivities) {
                                 viewModel.lastEditedActionId?.let { id ->
                                     val index = filteredActivities.indexOfFirst { it.actionNumber == id }
@@ -139,51 +140,8 @@ fun App() {
                                 }
                             }
 
-                            Row(modifier = Modifier.fillMaxSize()) {
-                                ChannelSidebar(
-                                    channels = viewModel.channelList,
-                                    selectedChannel = viewModel.selectedChannel,
-                                    onChannelSelect = { channel: String ->
-                                        viewModel.selectedChannel = channel
-                                        viewModel.selectedSubChannel = "All"
-                                        viewModel.selectedCategory = "All"
-                                        viewModel.selectedSubCategoryFilter = "All"
-                                    },
-                                    subChannels = viewModel.subChannelList,
-                                    selectedSubChannel = viewModel.selectedSubChannel,
-                                    onSubChannelSelect = { sub: String -> viewModel.selectedSubChannel = sub },
-                                    categories = viewModel.categoryList,
-                                    selectedCategory = viewModel.selectedCategory,
-                                    onCategorySelect = { cat: String -> 
-                                        viewModel.selectedCategory = cat 
-                                        viewModel.selectedSubCategoryFilter = "All"
-                                    },
-                                    subCategories = viewModel.subCategoryList,
-                                    selectedSubCategory = viewModel.selectedSubCategoryFilter,
-                                    onSubCategorySelect = { subCat: String -> viewModel.selectedSubCategoryFilter = subCat },
-                                    showMyActionsOnly = viewModel.showMyActionsOnly,
-                                    onMyActionsToggle = { toggle: Boolean ->
-                                        if (viewModel.currentUser != null) {
-                                            viewModel.showMyActionsOnly = toggle
-                                            if (toggle) {
-                                                viewModel.selectedChannel = "All"
-                                                viewModel.selectedSubChannel = "All"
-                                                viewModel.selectedCategory = "All"
-                                                viewModel.selectedSubCategoryFilter = "All"
-                                                viewModel.selectedStaff = "All"
-                                                viewModel.selectedPriority = "All"
-                                            }
-                                        }
-                                    },
-                                    selectedStatus = viewModel.selectedStatus,
-                                    onStatusSelect = { status: String -> viewModel.selectedStatus = status },
-                                    onAddAction = {
-                                        viewModel.editingActivity = null
-                                        viewModel.currentScreen = Screen.ActivityForm
-                                    },
-                                    isGuest = viewModel.currentUser == null
-                                )
-
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                // 1. MAIN CONTENT
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     ActivityDashboard(
                                         activities = viewModel.getScopeFilteredActivities(), 
@@ -200,9 +158,42 @@ fun App() {
                                         onStaffChange = { staff: String -> viewModel.selectedStaff = staff },
                                         selectedSortOrder = viewModel.selectedSortOrder,
                                         onSortOrderChange = { order: String -> viewModel.selectedSortOrder = order },
+                                        startDate = viewModel.selectedStartDate,
+                                        endDate = viewModel.selectedEndDate,
+                                        onOpenDatePicker = { showDateFilterDialog = true },
+                                        selectedChannel = viewModel.selectedChannel,
+                                        onChannelChange = { ch -> 
+                                            viewModel.selectedChannel = ch
+                                            viewModel.selectedSubChannel = "All"
+                                        },
+                                        channelOptions = listOf("All") + viewModel.channelList.map { it.name },
+                                        selectedSubChannel = viewModel.selectedSubChannel,
+                                        onSubChannelChange = { viewModel.selectedSubChannel = it },
+                                        subChannelOptions = listOf("All") + viewModel.subChannelList
+                                            .filter { sub -> viewModel.selectedChannel == "All" || viewModel.channelList.find { it.name == viewModel.selectedChannel }?.id == sub.channelId }
+                                            .map { it.name },
+                                        selectedCategory = viewModel.selectedCategory,
+                                        onCategoryChange = { cat -> 
+                                            viewModel.selectedCategory = cat
+                                            viewModel.selectedSubCategoryFilter = "All"
+                                        },
+                                        categoryOptions = listOf("All") + viewModel.categoryList.map { it.name },
+                                        selectedSubCategory = viewModel.selectedSubCategoryFilter,
+                                        onSubCategoryChange = { viewModel.selectedSubCategoryFilter = it },
+                                        subCategoryOptions = listOf("All") + viewModel.subCategoryList
+                                            .filter { sub -> viewModel.selectedCategory == "All" || viewModel.categoryList.find { it.name == viewModel.selectedCategory }?.id == sub.categoryId }
+                                            .map { it.name },
                                         statusOptions = listOf(stringResource(Res.string.filter_all), stringResource(Res.string.filter_overdue), stringResource(Res.string.filter_due_today), stringResource(Res.string.filter_urgent)) + viewModel.statusList.ifEmpty { listOf(stringResource(Res.string.status_assigned), stringResource(Res.string.status_in_progress), stringResource(Res.string.status_finished)) },
                                         staffOptions = listOf(stringResource(Res.string.filter_all)) + viewModel.staffList,
-                                        onReset = { viewModel.resetFilters() }
+                                        onReset = { viewModel.resetFilters() },
+                                        onExport = {
+                                            val filtered = viewModel.getFilteredActivities()
+                                            val csvContent = Utils.convertToCSV(filtered, viewModel.userCredentials)
+                                            getPlatform().saveFile("exported_actions.csv", csvContent)
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(exportInitiatedMsg)
+                                            }
+                                        }
                                     )
 
                                     PriorityFilterBar(
@@ -215,16 +206,17 @@ fun App() {
                                         }
                                     )
 
-                                    if (filteredActivities.isEmpty()) {
-                                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = if (viewModel.activities.isEmpty()) stringResource(Res.string.no_actions_found) else stringResource(Res.string.no_matches_found),
-                                                style = MaterialTheme.typography.bodyLarge)
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        if (filteredActivities.isEmpty()) {
+                                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = if (viewModel.activities.isEmpty()) stringResource(Res.string.no_actions_found) else stringResource(Res.string.no_matches_found),
+                                                    style = MaterialTheme.typography.bodyLarge)
                                         }
                                     } else {
                                         LazyColumn(
                                             state = listState,
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.fillMaxSize(),
                                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
@@ -256,9 +248,161 @@ fun App() {
                                                     onAddAttachment = { id: String ->
                                                         viewModel.pickAndAddAttachment(id)
                                                     },
-                                                    onDeleteAttachment = { id: String -> viewModel.deleteAttachment(id) }
+                                                    onDeleteAttachment = { id: String -> viewModel.deleteAttachment(id) },
+                                                    onOpenAttachment = { att -> viewModel.openAttachment(att) }
                                                 )
                                             }
+                                        }
+                                    }
+                                }
+                            }
+
+                                // 2. HOVER TRIGGER AREA (Left edge)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .width(20.dp)
+                                        .background(Color.Transparent)
+                                        .onPointerEvent(PointerEventType.Enter) { isSidebarVisible = true }
+                                )
+
+                                // 3. SIDEBAR OVERLAY
+                                AnimatedVisibility(
+                                    visible = isSidebarVisible,
+                                    enter = slideInHorizontally(initialOffsetX = { -it }),
+                                    exit = slideOutHorizontally(targetOffsetX = { -it })
+                                ) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .width(280.dp)
+                                            .onPointerEvent(PointerEventType.Exit) { isSidebarVisible = false },
+                                        color = Color.White,
+                                        shadowElevation = 8.dp,
+                                        tonalElevation = 4.dp
+                                    ) {
+                                        Column(modifier = Modifier.padding(24.dp)) {
+                                            // User Info Section
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Box(modifier = Modifier.size(56.dp).background(Color(0xFF5F7D95), CircleShape), contentAlignment = Alignment.Center) {
+                                                    Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                                                }
+                                                Spacer(Modifier.width(16.dp))
+                                                Column {
+                                                    Text(
+                                                        viewModel.currentUser?.name ?: "Guest User", 
+                                                        style = MaterialTheme.typography.titleMedium, 
+                                                        fontWeight = FontWeight.Bold, 
+                                                        color = Color(0xFF2C3E50)
+                                                    )
+                                                    Text(
+                                                        viewModel.currentUser?.role ?: "Limited Access", 
+                                                        style = MaterialTheme.typography.labelSmall, 
+                                                        color = Color.Gray
+                                                    )
+                                                }
+                                            }
+                                            
+                                            HorizontalDivider(Modifier.padding(vertical = 24.dp), color = Color(0xFFE0E6E9))
+                                            
+                                            // Actions Section
+                                            Text("ACTIONS", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = Color.Gray)
+                                            Spacer(Modifier.height(16.dp))
+                                            
+                                            // New Action Button
+                                            Button(
+                                                onClick = {
+                                                    viewModel.editingActivity = null
+                                                    viewModel.currentScreen = Screen.ActivityForm
+                                                    isSidebarVisible = false
+                                                },
+                                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5F7D95)),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Icon(Icons.Default.Add, null)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("New Action Profile", fontWeight = FontWeight.Bold)
+                                            }
+                                            
+                                            Spacer(Modifier.height(32.dp))
+                                            
+                                            // My Actions Toggle
+                                            Text("PERSONAL", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = Color.Gray)
+                                            Spacer(Modifier.height(12.dp))
+                                            
+                                            val isGuest = viewModel.currentUser == null
+                                            Surface(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable(enabled = !isGuest) { 
+                                                        viewModel.showMyActionsOnly = !viewModel.showMyActionsOnly
+                                                        if (viewModel.showMyActionsOnly) {
+                                                            viewModel.resetFilters()
+                                                            viewModel.showMyActionsOnly = true
+                                                        }
+                                                    },
+                                                color = if (viewModel.showMyActionsOnly) Color(0xFF5F7D95).copy(alpha = 0.1f) else Color.Transparent,
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Person, 
+                                                        null, 
+                                                        tint = if (viewModel.showMyActionsOnly) Color(0xFF5F7D95) else Color.Gray,
+                                                        modifier = Modifier.size(20.dp).graphicsLayer(alpha = if (isGuest) 0.5f else 1f)
+                                                    )
+                                                    Spacer(Modifier.width(12.dp))
+                                                    Text(
+                                                        "My Actions Only", 
+                                                        style = MaterialTheme.typography.bodyMedium, 
+                                                        color = if (viewModel.showMyActionsOnly) Color(0xFF5F7D95) else Color(0xFF2C3E50),
+                                                        fontWeight = if (viewModel.showMyActionsOnly) FontWeight.Bold else FontWeight.Medium,
+                                                        modifier = Modifier.graphicsLayer(alpha = if (isGuest) 0.5f else 1f)
+                                                    )
+                                                    Spacer(Modifier.weight(1f))
+                                                    if (!isGuest) {
+                                                        Switch(
+                                                            checked = viewModel.showMyActionsOnly,
+                                                            onCheckedChange = { 
+                                                                viewModel.showMyActionsOnly = it
+                                                                if (it) {
+                                                                    viewModel.resetFilters()
+                                                                    viewModel.showMyActionsOnly = true
+                                                                }
+                                                            },
+                                                            scale = 0.8f // Slightly smaller switch
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            if (isGuest) {
+                                                Text(
+                                                    "Login to see your actions", 
+                                                    style = MaterialTheme.typography.labelSmall, 
+                                                    color = Color.Gray,
+                                                    modifier = Modifier.padding(start = 44.dp)
+                                                )
+                                            }
+                                            
+                                            Spacer(Modifier.weight(1f))
+                                            
+                                            // Logout Section
+                                            TextButton(
+                                                onClick = { viewModel.logout(); isSidebarVisible = false },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFE74C3C))
+                                            ) {
+                                                Icon(if (viewModel.currentUser != null) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.AccountCircle, null)
+                                                Spacer(Modifier.width(12.dp))
+                                                Text(if (viewModel.currentUser != null) "Sign Out" else "Sign In", fontWeight = FontWeight.Bold)
+                                            }
+                                            
+                                            Spacer(Modifier.height(8.dp))
+                                            Text("Internal Dashboard v1.2", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
                                         }
                                     }
                                 }
@@ -281,6 +425,19 @@ fun App() {
                     }
                 }
             }
+
+            if (showDateFilterDialog) {
+                DateFilterDialog(
+                    initialStartDate = viewModel.selectedStartDate,
+                    initialEndDate = viewModel.selectedEndDate,
+                    onDismiss = { showDateFilterDialog = false },
+                    onConfirm = { start: Long?, end: Long? ->
+                        viewModel.selectedStartDate = start
+                        viewModel.selectedEndDate = end
+                        showDateFilterDialog = false
+                    }
+                )
+            }
         }
 
         if (viewModel.showSubTaskDialog) {
@@ -299,5 +456,25 @@ fun App() {
                 onConfirm = { sub: SubTask -> viewModel.addOrUpdateSubTask(sub) }
             )
         }
+    }
+}
+
+// Extension to allow scaling of Switch
+@Composable
+fun Switch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    scale: Float = 1f,
+    enabled: Boolean = true,
+    colors: SwitchColors = SwitchDefaults.colors()
+) {
+    Box(modifier = modifier.graphicsLayer(scaleX = scale, scaleY = scale)) {
+        androidx.compose.material3.Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            colors = colors
+        )
     }
 }

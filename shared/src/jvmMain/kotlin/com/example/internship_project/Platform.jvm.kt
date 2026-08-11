@@ -5,6 +5,7 @@ import java.time.format.DateTimeFormatter
 import java.io.File
 import java.awt.FileDialog
 import java.awt.Frame
+import java.awt.Desktop
 
 class JVMPlatform: Platform {
     override val name: String = "Java ${System.getProperty("java.version")}"
@@ -51,6 +52,24 @@ class JVMPlatform: Platform {
         } catch (e: Exception) {
             println("Failed to pick file: ${e.message}")
             null
+        }
+    }
+
+    override fun openFile(path: String) {
+        try {
+            val file = File(path)
+            if (file.exists()) {
+                if (Desktop.isDesktopSupported()) {
+                    Desktop.getDesktop().open(file)
+                } else {
+                    println("Desktop is not supported, cannot open file: $path")
+                }
+            } else {
+                println("File does not exist: $path")
+            }
+        } catch (e: Exception) {
+            println("Failed to open file: ${e.message}")
+            e.printStackTrace()
         }
     }
 }

@@ -146,9 +146,12 @@ data class PriorityInfo(
 
 @Serializable
 data class Channel(val id: Int, val name: String)
+
 @Serializable
 data class SubChannel(val id: Int, val channelId: Int, val name: String)
+
 @Serializable
-data class Category(val id: Int, @SerialName("channel_id") val channelId: Int, val name: String)
+data class Category(val id: Int, val name: String)
+
 @Serializable
 data class SubCategory(val id: Int, @SerialName("category_id") val categoryId: Int, val name: String)

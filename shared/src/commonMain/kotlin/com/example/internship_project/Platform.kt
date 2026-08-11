@@ -5,6 +5,7 @@ interface Platform {
     val currentDate: String // Format: dd/mm/yyyy
     fun saveFile(fileName: String, content: String)
     fun pickFile(): SelectedFile?
+    fun openFile(path: String)
 }
 
 data class SelectedFile(

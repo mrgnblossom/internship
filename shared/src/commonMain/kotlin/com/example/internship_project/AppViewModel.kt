@@ -29,7 +29,7 @@ class AppViewModel(
     var errorMessage by mutableStateOf<String?>(null)
         private set
 
-    // Local Session Persistence (to ensure new attachments don't vanish if server is slow or non-persistent)
+    // Local Session Persistence
     private val sessionAttachments = mutableStateListOf<Attachment>()
 
     // Navigation & Auth State
@@ -46,6 +46,11 @@ class AppViewModel(
     var selectedSubChannel by mutableStateOf("All")
     var selectedCategory by mutableStateOf("All")
     var selectedSubCategoryFilter by mutableStateOf("All")
+    
+    // New Date Filtering State
+    var selectedStartDate by mutableStateOf<Long?>(null)
+    var selectedEndDate by mutableStateOf<Long?>(null)
+    
     var showMyActionsOnly by mutableStateOf(false)
     var selectedSortOrder by mutableStateOf("Lately Added")
 
@@ -96,19 +101,14 @@ class AppViewModel(
                         it.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
                     }?.priority ?: activity.priority
 
-                    // 1. Get attachments from the Activity itself (handling potential nulls)
                     val nestedAttachments = activity.attachments ?: emptyList()
-
-                    // 2. Get attachments from the standalone /attachments endpoint
-                    // This is where your mock data "ATT-4829" lives!
                     val standaloneMatch = fetchedAttachments.filter { attachment ->
                         attachment.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
                     }
 
-                    // 3. Merge and clean the list
                     val allAttachments = (nestedAttachments + standaloneMatch + sessionAttachments)
                         .filter { it.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true) }
-                        .distinctBy { it.attachmentId } // Prevents duplicates
+                        .distinctBy { it.attachmentId }
                         .filter { it.attachmentId.isNotBlank() }
 
                     activity.copy(
@@ -210,10 +210,8 @@ class AppViewModel(
                         uploadedAt = getPlatform().currentDate
                     )
 
-                    // 1. Add to session list immediately for persistence during the session
                     sessionAttachments.add(attachment)
                     
-                    // 2. Optimistic UI Update: Update the state immediately
                     activities = activities.map { activity ->
                         if (activity.actionNumber.trim().equals(actionNumber.trim(), ignoreCase = true)) {
                             val merged = (activity.attachments + attachment).distinctBy { it.attachmentId }
@@ -221,10 +219,7 @@ class AppViewModel(
                         } else activity
                     }
 
-                    // 3. Send to Server
                     apiService.addAttachment(attachment)
-
-                    // 4. Final sync
                     refresh()
 
                 } catch (e: Exception) {
@@ -247,6 +242,12 @@ class AppViewModel(
         }
     }
 
+    fun openAttachment(attachment: Attachment) {
+        if (attachment.filePath.isNotBlank()) {
+            getPlatform().openFile(attachment.filePath)
+        }
+    }
+
     fun resetFilters() {
         searchQuery = ""
         selectedStatus = "All"
@@ -256,6 +257,8 @@ class AppViewModel(
         selectedSubChannel = "All"
         selectedCategory = "All"
         selectedSubCategoryFilter = "All"
+        selectedStartDate = null
+        selectedEndDate = null
         showMyActionsOnly = false
         selectedSortOrder = "Lately Added"
     }
@@ -268,13 +271,29 @@ class AppViewModel(
         val scopeFiltered = getScopeFilteredActivities()
 
         return scopeFiltered.filter { activity ->
-            when (selectedStatus) {
+            // Date Filter
+            val dateMatches = if (selectedStartDate != null) {
+                val activityTime = Utils.getTimestamp(activity.targetDate) ?: 0L
+                if (selectedEndDate != null) {
+                    // Range check: between start and end (inclusive of the day)
+                    // We add one day to endDate to make it inclusive
+                    activityTime in (selectedStartDate!!)..(selectedEndDate!! + 86400000L)
+                } else {
+                    // Single date check: same day
+                    activityTime >= selectedStartDate!! && activityTime < (selectedStartDate!! + 86400000L)
+                }
+            } else true
+
+            // Status Filter
+            val statusMatches = when (selectedStatus) {
                 "All" -> true
                 "Overdue" -> activity.actionStatus.lowercase() != "finished" && Utils.isOverdue(activity.targetDate)
                 "Due Today" -> activity.actionStatus.lowercase() != "finished" && Utils.isDueToday(activity.targetDate)
                 "Urgent" -> activity.priority == "High"
                 else -> activity.actionStatus.equals(selectedStatus, ignoreCase = true)
             }
+
+            dateMatches && statusMatches
         }.sortedWith { a1, a2 ->
             val n1 = a1.actionNumber.substringAfter("ACT-").substringBefore("-").toIntOrNull() ?: 0
             val n2 = a2.actionNumber.substringAfter("ACT-").substringBefore("-").toIntOrNull() ?: 0
