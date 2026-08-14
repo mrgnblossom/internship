@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -71,55 +72,60 @@ fun App() {
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
-                    TopAppBar(
-                        title = { 
-                            Column {
-                                Text(
-                                    if (viewModel.currentScreen == Screen.Dashboard) stringResource(Res.string.app_name) 
-                                    else if (viewModel.editingActivity == null) stringResource(Res.string.new_action_plan) 
-                                    else stringResource(Res.string.modify_action_profile), 
-                                    fontWeight = FontWeight.ExtraBold,
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                viewModel.currentUser?.let { user ->
-                                    Text(stringResource(Res.string.user_info_format, user.name, user.role), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
-                                } ?: run {
-                                    Text(stringResource(Res.string.guest_session_subtitle), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                    if (viewModel.currentScreen != Screen.FileViewer) {
+                        TopAppBar(
+                            title = { 
+                                Column {
+                                    Text(
+                                        when (viewModel.currentScreen) {
+                                            Screen.Dashboard -> stringResource(Res.string.app_name)
+                                            Screen.ActivityForm -> if (viewModel.editingActivity == null) stringResource(Res.string.new_action_plan) else stringResource(Res.string.modify_action_profile)
+                                            Screen.Attachments -> "File Repository"
+                                            else -> stringResource(Res.string.app_name)
+                                        }, 
+                                        fontWeight = FontWeight.ExtraBold,
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    viewModel.currentUser?.let { user ->
+                                        Text(stringResource(Res.string.user_info_format, user.name, user.role), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                                    } ?: run {
+                                        Text(stringResource(Res.string.guest_session_subtitle), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                                    }
                                 }
-                            }
-                        },
-                        navigationIcon = {
-                            if (viewModel.currentScreen == Screen.ActivityForm) {
-                                IconButton(onClick = { viewModel.currentScreen = Screen.Dashboard }) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back))
+                            },
+                            navigationIcon = {
+                                if (viewModel.currentScreen == Screen.ActivityForm || viewModel.currentScreen == Screen.Attachments) {
+                                    IconButton(onClick = { viewModel.currentScreen = Screen.Dashboard }) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back))
+                                    }
+                                } else {
+                                    IconButton(onClick = { isSidebarVisible = !isSidebarVisible }) {
+                                        Icon(Icons.Default.Menu, contentDescription = "Menu")
+                                    }
                                 }
-                            } else {
-                                IconButton(onClick = { isSidebarVisible = !isSidebarVisible }) {
-                                    Icon(Icons.Default.Menu, contentDescription = "Menu")
+                            },
+                            actions = {
+                                if (viewModel.currentScreen == Screen.Dashboard) {
+                                    IconButton(onClick = { viewModel.refresh() }) {
+                                        Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.refresh))
+                                    }
                                 }
-                            }
-                        },
-                        actions = {
-                            if (viewModel.currentScreen == Screen.Dashboard) {
-                                IconButton(onClick = { viewModel.refresh() }) {
-                                    Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.refresh))
+                                IconButton(onClick = { viewModel.logout() }) {
+                                    Icon(if (viewModel.currentUser != null) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.AccountCircle, contentDescription = stringResource(Res.string.auth_action))
                                 }
-                            }
-                            IconButton(onClick = { viewModel.logout() }) {
-                                Icon(if (viewModel.currentUser != null) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.AccountCircle, contentDescription = stringResource(Res.string.auth_action))
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            titleContentColor = MaterialTheme.colorScheme.onSurface,
-                            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                            actionIconContentColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        modifier = Modifier.graphicsLayer(shadowElevation = 4f)
-                    )
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                                navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                                actionIconContentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier.graphicsLayer(shadowElevation = 4f)
+                        )
+                    }
                 }
             ) { padding ->
-                Box(modifier = Modifier.padding(padding)) {
+                Box(modifier = Modifier.padding(if (viewModel.currentScreen == Screen.FileViewer) PaddingValues(0.dp) else padding)) {
                     when (viewModel.currentScreen) {
                         Screen.Dashboard -> {
                             val filteredActivities = viewModel.getFilteredActivities()
@@ -146,7 +152,19 @@ fun App() {
                                     ActivityDashboard(
                                         activities = viewModel.getScopeFilteredActivities(), 
                                         statusList = viewModel.statusList,
+                                        showPercentages = viewModel.showDashboardPercentages,
+                                        onTogglePercentages = { viewModel.showDashboardPercentages = it },
                                         onStatusSelect = { status: String -> viewModel.selectedStatus = status }
+                                    )
+
+                                    PriorityFilterBar(
+                                        selectedPriority = viewModel.selectedPriority,
+                                        onPrioritySelect = { priority: String ->
+                                            if (priority != "All" && viewModel.selectedStatus == "Urgent") {
+                                                viewModel.selectedStatus = "All"
+                                            }
+                                            viewModel.selectedPriority = priority 
+                                        }
                                     )
 
                                     FilterBar(
@@ -196,16 +214,6 @@ fun App() {
                                         }
                                     )
 
-                                    PriorityFilterBar(
-                                        selectedPriority = viewModel.selectedPriority,
-                                        onPrioritySelect = { priority: String ->
-                                            if (priority != "All" && viewModel.selectedStatus == "Urgent") {
-                                                viewModel.selectedStatus = "All"
-                                            }
-                                            viewModel.selectedPriority = priority 
-                                        }
-                                    )
-
                                     Box(modifier = Modifier.weight(1f)) {
                                         if (filteredActivities.isEmpty()) {
                                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -228,28 +236,21 @@ fun App() {
                                                     activity = activity,
                                                     users = viewModel.userCredentials,
                                                     isExpanded = viewModel.expandedActionId == activity.actionNumber,
+                                                    currentUser = viewModel.currentUser,
                                                     onToggleExpansion = { viewModel.toggleExpansion(activity.actionNumber) },
                                                     onEdit = { act: Activity ->
                                                         viewModel.editingActivity = act
                                                         viewModel.currentScreen = Screen.ActivityForm
                                                     },
                                                     onDelete = { act: Activity -> viewModel.deleteActivity(act.actionNumber) },
-                                                    onAddSubTask = { id: String ->
-                                                        viewModel.parentActionId = id
-                                                        viewModel.editingSubTask = null
-                                                        viewModel.showSubTaskDialog = true
-                                                    },
-                                                    onEditSubTask = { sub: SubTask ->
-                                                        viewModel.editingSubTask = sub
-                                                        viewModel.parentActionId = sub.actionId
-                                                        viewModel.showSubTaskDialog = true
-                                                    },
-                                                    onDeleteSubTask = { id: String -> viewModel.deleteSubTask(id) },
                                                     onAddAttachment = { id: String ->
                                                         viewModel.pickAndAddAttachment(id)
                                                     },
                                                     onDeleteAttachment = { id: String -> viewModel.deleteAttachment(id) },
-                                                    onOpenAttachment = { att -> viewModel.openAttachment(att) }
+                                                    onOpenAttachment = { att -> viewModel.openAttachment(att) },
+                                                    onUpdateStaffProgress = { staff, progress ->
+                                                        viewModel.updateStaffProgress(activity.actionNumber, staff, progress)
+                                                    }
                                                 )
                                             }
                                         }
@@ -325,6 +326,23 @@ fun App() {
                                                 Text("New Action Profile", fontWeight = FontWeight.Bold)
                                             }
                                             
+                                            Spacer(Modifier.height(12.dp))
+                                            
+                                            // Attachments Button
+                                            OutlinedButton(
+                                                onClick = {
+                                                    viewModel.currentScreen = Screen.Attachments
+                                                    isSidebarVisible = false
+                                                },
+                                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                                shape = RoundedCornerShape(8.dp),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF5F7D95), containerColor = Color.White)
+                                            ) {
+                                                Icon(Icons.Default.Info, null)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("File Repository", fontWeight = FontWeight.Bold)
+                                            }
+                                            
                                             Spacer(Modifier.height(32.dp))
                                             
                                             // My Actions Toggle
@@ -379,6 +397,58 @@ fun App() {
                                                     }
                                                 }
                                             }
+                                            
+                                            Spacer(Modifier.height(8.dp))
+                                            
+                                            // Assigned By Me Toggle
+                                            Surface(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable(enabled = !isGuest) { 
+                                                        viewModel.showAssignedByMeOnly = !viewModel.showAssignedByMeOnly
+                                                        if (viewModel.showAssignedByMeOnly) {
+                                                            viewModel.resetFilters()
+                                                            viewModel.showAssignedByMeOnly = true
+                                                        }
+                                                    },
+                                                color = if (viewModel.showAssignedByMeOnly) Color(0xFF5F7D95).copy(alpha = 0.1f) else Color.Transparent,
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        Icons.AutoMirrored.Filled.Send, 
+                                                        null, 
+                                                        tint = if (viewModel.showAssignedByMeOnly) Color(0xFF5F7D95) else Color.Gray,
+                                                        modifier = Modifier.size(20.dp).graphicsLayer(alpha = if (isGuest) 0.5f else 1f)
+                                                    )
+                                                    Spacer(Modifier.width(12.dp))
+                                                    Text(
+                                                        "Assigned By Me", 
+                                                        style = MaterialTheme.typography.bodyMedium, 
+                                                        color = if (viewModel.showAssignedByMeOnly) Color(0xFF5F7D95) else Color(0xFF2C3E50),
+                                                        fontWeight = if (viewModel.showAssignedByMeOnly) FontWeight.Bold else FontWeight.Medium,
+                                                        modifier = Modifier.graphicsLayer(alpha = if (isGuest) 0.5f else 1f)
+                                                    )
+                                                    Spacer(Modifier.weight(1f))
+                                                    if (!isGuest) {
+                                                        Switch(
+                                                            checked = viewModel.showAssignedByMeOnly,
+                                                            onCheckedChange = { 
+                                                                viewModel.showAssignedByMeOnly = it
+                                                                if (it) {
+                                                                    viewModel.resetFilters()
+                                                                    viewModel.showAssignedByMeOnly = true
+                                                                }
+                                                            },
+                                                            scale = 0.8f // Slightly smaller switch
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            
                                             if (isGuest) {
                                                 Text(
                                                     "Login to see your actions", 
@@ -421,6 +491,32 @@ fun App() {
                                 onConfirm = { act: Activity -> viewModel.addOrUpdateActivity(act) }
                             )
                         }
+                        Screen.Attachments -> {
+                            AttachmentsScreen(
+                                activities = viewModel.activities,
+                                onOpenAttachment = { att -> viewModel.openAttachment(att) },
+                                onDeleteAttachment = { id -> viewModel.deleteAttachment(id) }
+                            )
+                        }
+                        Screen.FileViewer -> {
+                            val attachment = viewModel.viewingAttachment
+                            val content = viewModel.viewingFileContent
+                            val imageBytes = viewModel.viewingFileBytes
+                            if (attachment != null) {
+                                FileViewerScreen(
+                                    attachment = attachment,
+                                    content = content,
+                                    imageBytes = imageBytes,
+                                    onBack = { 
+                                        viewModel.currentScreen = Screen.Dashboard
+                                        viewModel.viewingAttachment = null
+                                        viewModel.viewingFileContent = null
+                                        viewModel.viewingFileBytes = null
+                                    },
+                                    onOpenExternal = { viewModel.openExternally(attachment) }
+                                )
+                            }
+                        }
                         Screen.Login -> {}
                     }
                 }
@@ -438,23 +534,6 @@ fun App() {
                     }
                 )
             }
-        }
-
-        if (viewModel.showSubTaskDialog) {
-            val parentActivity = viewModel.activities.find { it.actionNumber == viewModel.parentActionId }
-            val currentTotalWeight = parentActivity?.subTasks?.sumOf { it.weight } ?: 0
-            val editingWeight = viewModel.editingSubTask?.weight ?: 0
-            val availableWeight = 4 - (currentTotalWeight - editingWeight)
-
-            SubTaskDialog(
-                subTask = viewModel.editingSubTask,
-                actionId = viewModel.parentActionId,
-                staffList = viewModel.staffList,
-                statusList = viewModel.statusList,
-                availableWeight = availableWeight,
-                onDismiss = { viewModel.showSubTaskDialog = false },
-                onConfirm = { sub: SubTask -> viewModel.addOrUpdateSubTask(sub) }
-            )
         }
     }
 }

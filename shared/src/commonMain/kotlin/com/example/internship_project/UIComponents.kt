@@ -3,16 +3,21 @@ package com.example.internship_project
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -35,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.ExperimentalResourceApi
+import org.jetbrains.compose.resources.decodeToImageBitmap
 
 private val MutedBlue = Color(0xFF5F7D95)
 private val DarkBlueGray = Color(0xFF2C3E50)
@@ -86,6 +94,9 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
                 if (error != null) {
                     Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                 }
+                if (users.isEmpty()) {
+                    Text("Fetching credentials...", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                }
                 Button(
                     onClick = {
                         val trimmedEmail = email.trim()
@@ -104,9 +115,6 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
                     modifier = Modifier.clickable { onProceedAsGuest() }.padding(8.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(color = MutedBlue, textDecoration = TextDecoration.Underline)
                 )
-                if (users.isEmpty()) {
-                    Text("Fetching credentials...", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-                }
             }
         }
     }
@@ -114,34 +122,75 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
 
 @Composable
 fun CircularHaloProgress(progress: Float, label: String, value: String, color: Color, onSelect: (() -> Unit)? = null, modifier: Modifier = Modifier) {
-    Box(contentAlignment = Alignment.Center, modifier = modifier.size(160.dp).then(if (onSelect != null) Modifier.clip(CircleShape).clickable { onSelect() } else Modifier)) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(14.dp)) {
-            val strokeWidth = 10.dp.toPx()
+    Box(contentAlignment = Alignment.Center, modifier = modifier.size(190.dp).then(if (onSelect != null) Modifier.clip(CircleShape).clickable { onSelect() } else Modifier)) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            val strokeWidth = 12.dp.toPx()
             drawArc(color = Color.LightGray.copy(alpha = 0.2f), startAngle = 0f, sweepAngle = 360f, useCenter = false, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
             drawArc(color = color, startAngle = -90f, sweepAngle = 360f * progress, useCenter = false, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.Gray, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 8.dp))
+            val fontSize = if (value.length > 5) 24.sp else 36.sp
+            Text(value, style = MaterialTheme.typography.headlineLarge.copy(fontSize = fontSize), fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.Gray, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 8.dp), fontSize = 12.sp)
         }
     }
 }
 
 @Composable
-fun ActivityDashboard(activities: List<Activity>, statusList: List<String>, onStatusSelect: (String) -> Unit) {
+fun ActivityDashboard(
+    activities: List<Activity>, 
+    statusList: List<String>, 
+    showPercentages: Boolean,
+    onTogglePercentages: (Boolean) -> Unit,
+    onStatusSelect: (String) -> Unit
+) {
     val total = activities.size
+    val displayStatusList = statusList.ifEmpty { listOf("assigned", "in progress", "finished", "cancelled") }
+    
     Surface(color = Color.White, modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 2f)) {
-        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-            (statusList.ifEmpty { listOf("assigned", "in progress", "finished") }).forEach { status ->
-                val count = activities.count { it.actionStatus.equals(status, ignoreCase = true) }
-                CircularHaloProgress(if (total > 0) count.toFloat() / total else 0f, status.uppercase(), count.toString(), Utils.getStatusColor(status), { onStatusSelect(status) })
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End
+            ) {
+                Text("Show Percentages", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = showPercentages,
+                    onCheckedChange = onTogglePercentages,
+                    scale = 0.7f
+                )
             }
-            val overdueCount = activities.count { it.actionStatus.lowercase() != "finished" && Utils.isOverdue(it.targetDate) }
-            val highPriorityCount = activities.count { it.priority == "High" && it.actionStatus.lowercase() != "finished" }
-            if (overdueCount > 0) CircularHaloProgress(overdueCount.toFloat() / total.coerceAtLeast(1), "OVERDUE", overdueCount.toString(), Color(0xFFE74C3C), { onStatusSelect("Overdue") })
-            if (highPriorityCount > 0) CircularHaloProgress(highPriorityCount.toFloat() / total.coerceAtLeast(1), "URGENT", highPriorityCount.toString(), Color(0xFFE67E22), { onStatusSelect("Urgent") })
-            VerticalDivider(modifier = Modifier.height(80.dp).padding(horizontal = 8.dp), color = BorderGray)
-            CircularHaloProgress(1f, "TOTAL", total.toString(), DarkBlueGray, { onStatusSelect("All") })
+            
+            Row(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 36.dp, top = 12.dp).fillMaxWidth(), 
+                horizontalArrangement = Arrangement.SpaceAround, 
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                displayStatusList.forEach { status ->
+                    val count = activities.count { it.actionStatus.equals(status, ignoreCase = true) }
+                    val percentage = if (total > 0) (count * 100) / total else 0
+                    val displayValue = if (showPercentages) "$percentage%" else count.toString()
+                    CircularHaloProgress(if (total > 0) count.toFloat() / total else 0f, status.uppercase(), displayValue, Utils.getStatusColor(status), { onStatusSelect(status) })
+                }
+                val overdueCount = activities.count { !listOf("finished", "cancelled").contains(it.actionStatus.lowercase()) && Utils.isOverdue(it.targetDate) }
+                val highPriorityCount = activities.count { it.priority == "High" && !listOf("finished", "cancelled").contains(it.actionStatus.lowercase()) }
+                
+                if (overdueCount > 0) {
+                    val percentage = (overdueCount * 100) / total.coerceAtLeast(1)
+                    val displayValue = if (showPercentages) "$percentage%" else overdueCount.toString()
+                    CircularHaloProgress(overdueCount.toFloat() / total.coerceAtLeast(1), "OVERDUE", displayValue, Color(0xFFE74C3C), { onStatusSelect("Overdue") })
+                }
+                if (highPriorityCount > 0) {
+                    val percentage = (highPriorityCount * 100) / total.coerceAtLeast(1)
+                    val displayValue = if (showPercentages) "$percentage%" else highPriorityCount.toString()
+                    CircularHaloProgress(highPriorityCount.toFloat() / total.coerceAtLeast(1), "URGENT", displayValue, Color(0xFFE67E22), { onStatusSelect("Urgent") })
+                }
+                
+                VerticalDivider(modifier = Modifier.height(100.dp).padding(horizontal = 8.dp), color = BorderGray)
+                CircularHaloProgress(1f, "TOTAL", total.toString(), DarkBlueGray, { onStatusSelect("All") })
+            }
         }
     }
 }
@@ -177,46 +226,49 @@ fun FilterBar(
     onExport: () -> Unit
 ) {
     Surface(color = Color.White, modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 1f)) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            // Row 1: Search Bar (Whole row) + Reset and Export Buttons
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
-                    value = searchQuery, onValueChange = onSearchChange, modifier = Modifier.weight(1f), placeholder = { Text("Search by description or ID...", fontSize = 14.sp) },
-                    leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(20.dp), tint = MutedBlue) },
-                    singleLine = true, shape = RoundedCornerShape(10.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, focusedContainerColor = Color.White, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue)
+                    value = searchQuery, onValueChange = onSearchChange, 
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp), 
+                    placeholder = { Text("Search by description or ID...", fontSize = 12.sp) },
+                    leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(16.dp), tint = MutedBlue) },
+                    singleLine = true, shape = RoundedCornerShape(8.dp), 
+                    colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, focusedContainerColor = Color.White, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue),
+                    textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onReset, 
                     colors = ButtonDefaults.buttonColors(containerColor = MutedBlue.copy(alpha = 0.1f), contentColor = MutedBlue),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.height(40.dp)
                 ) {
-                    Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Reset Filters", fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.Refresh, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Reset", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onExport, 
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF27AE60).copy(alpha = 0.1f), contentColor = Color(0xFF27AE60)),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.height(40.dp)
                 ) {
-                    Icon(Icons.Default.Share, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Export Records", fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Export", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
             
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             
-            // Row 2: Status, Responsible Lead, Date Scope, and Sort By
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterDropdown("Status", selectedStatus, statusOptions, onStatusChange, Modifier.weight(1f))
                 FilterDropdown("Lead", selectedStaff, staffOptions, onStaffChange, Modifier.weight(1f))
                 
-                // Date Picker Field
                 val dateText = remember(startDate, endDate) {
                     if (startDate == null) "All Time"
                     else if (endDate == null) Utils.formatDate(startDate)
@@ -227,21 +279,20 @@ fun FilterBar(
                     value = dateText,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Target Date Filter", fontSize = 10.sp, color = MutedBlue) },
-                    trailingIcon = { Icon(Icons.Default.DateRange, null, modifier = Modifier.clickable { onOpenDatePicker() }.size(18.dp), tint = MutedBlue) },
-                    modifier = Modifier.weight(1f).clickable { onOpenDatePicker() },
-                    textStyle = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                    shape = RoundedCornerShape(10.dp),
+                    label = { Text("Target Date", fontSize = 9.sp, color = MutedBlue) },
+                    trailingIcon = { Icon(Icons.Default.DateRange, null, modifier = Modifier.clickable { onOpenDatePicker() }.size(16.dp), tint = MutedBlue) },
+                    modifier = Modifier.weight(1f).clickable { onOpenDatePicker() }.heightIn(min = 40.dp),
+                    textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                    shape = RoundedCornerShape(8.dp),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, focusedContainerColor = Color.White, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue)
                 )
 
                 FilterDropdown("Sort By", selectedSortOrder, listOf("Lately Added", "Firstly Added"), onSortOrderChange, Modifier.weight(1f))
             }
             
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             
-            // Row 3: Channel, Sub-Channel, Category, and Sub-Category
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterDropdown("Channel", selectedChannel, channelOptions, onChannelChange, Modifier.weight(1f))
                 FilterDropdown("Sub-Channel", selectedSubChannel, subChannelOptions, onSubChannelChange, Modifier.weight(1f))
                 FilterDropdown("Category", selectedCategory, categoryOptions, onCategoryChange, Modifier.weight(1f))
@@ -255,17 +306,19 @@ fun FilterBar(
 @Composable
 fun PriorityFilterBar(selectedPriority: String, onPrioritySelect: (String) -> Unit) {
     Surface(color = Color.White, modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Warning, null, tint = MutedBlue, modifier = Modifier.size(18.dp))
-            Text("Priority Scope:", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = DarkBlueGray)
+        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Warning, null, tint = MutedBlue, modifier = Modifier.size(16.dp))
+            Text("Priority Scope:", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = DarkBlueGray, fontSize = 12.sp)
             listOf("All", "High", "Medium", "Low").forEach { priority ->
                 val isSelected = selectedPriority == priority
                 val chipColor = when(priority) { "High" -> Color(0xFFE67E22); "Medium" -> MutedBlue; "Low" -> Color(0xFF95A5A6); else -> DarkBlueGray }
                 FilterChip(
-                    selected = isSelected, onClick = { onPrioritySelect(priority) }, label = { Text(priority) },
-                    leadingIcon = if (isSelected) { { Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) } } else null,
+                    selected = isSelected, onClick = { onPrioritySelect(priority) }, 
+                    label = { Text(priority, fontSize = 11.sp) },
+                    leadingIcon = if (isSelected) { { Icon(Icons.Default.Check, null, modifier = Modifier.size(14.dp)) } } else null,
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = chipColor, selectedLabelColor = Color.White, selectedLeadingIconColor = Color.White, labelColor = chipColor),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.height(28.dp)
                 )
             }
         }
@@ -278,14 +331,40 @@ fun FilterDropdown(label: String, selected: String, options: List<String>, onSel
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
         OutlinedTextField(
-            value = selected, onValueChange = {}, readOnly = true, label = { Text(label, fontSize = 10.sp, color = MutedBlue) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-            textStyle = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium), shape = RoundedCornerShape(10.dp),
+            value = selected, onValueChange = {}, readOnly = true, 
+            label = { Text(label, fontSize = 9.sp, color = MutedBlue) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }, 
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth().heightIn(min = 40.dp),
+            textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium), 
+            shape = RoundedCornerShape(8.dp),
             colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue)
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.background(Color.White)) {
-            options.forEach { option -> DropdownMenuItem(text = { Text(option, fontSize = 13.sp) }, onClick = { onSelect(option); expanded = false }) }
+            options.forEach { option -> DropdownMenuItem(text = { Text(option, fontSize = 12.sp) }, onClick = { onSelect(option); expanded = false }) }
         }
+    }
+}
+
+@Composable
+fun DetailItem(label: String, value: String, icon: ImageVector, iconColor: Color = MutedBlue, modifier: Modifier = Modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.padding(vertical = 2.dp)) {
+        Surface(color = iconColor.copy(alpha = 0.1f), shape = CircleShape, modifier = Modifier.size(28.dp)) {
+            Icon(icon, null, modifier = Modifier.padding(6.dp), tint = iconColor)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = Color.Gray, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, fontSize = 9.sp)
+            Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = DarkBlueGray)
+        }
+    }
+}
+
+@Composable
+fun SectionHeading(title: String) {
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.labelSmall, color = MutedBlue, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
+        Spacer(Modifier.width(10.dp))
+        HorizontalDivider(modifier = Modifier.weight(1f), color = BorderGray.copy(alpha = 0.5f))
     }
 }
 
@@ -294,136 +373,231 @@ fun ActivityItem(
     activity: Activity, 
     users: List<User>, 
     isExpanded: Boolean, 
+    currentUser: User?,
     onToggleExpansion: () -> Unit, 
     onEdit: (Activity) -> Unit, 
     onDelete: (Activity) -> Unit, 
-    onAddSubTask: (String) -> Unit, 
-    onEditSubTask: (SubTask) -> Unit, 
-    onDeleteSubTask: (String) -> Unit, 
     onAddAttachment: (String) -> Unit, 
     onDeleteAttachment: (String) -> Unit,
-    onOpenAttachment: (Attachment) -> Unit
+    onOpenAttachment: (Attachment) -> Unit,
+    onUpdateStaffProgress: (String, Int) -> Unit
 ) {
     val rotationState by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f)
     val statusColor = Utils.getStatusColor(activity.actionStatus)
-    val isOverdueAction = remember(activity.targetDate, activity.actionStatus) { activity.actionStatus.lowercase() != "finished" && Utils.isOverdue(activity.targetDate) }
-    val isDueTodayAction = remember(activity.targetDate, activity.actionStatus) { activity.actionStatus.lowercase() != "finished" && Utils.isDueToday(activity.targetDate) }
+    val isOverdueAction = remember(activity.targetDate, activity.actionStatus) { !listOf("finished", "cancelled").contains(activity.actionStatus.lowercase()) && Utils.isOverdue(activity.targetDate) }
+    val isDueTodayAction = remember(activity.targetDate, activity.actionStatus) { !listOf("finished", "cancelled").contains(activity.actionStatus.lowercase()) && Utils.isDueToday(activity.targetDate) }
     val priorityColor = when(activity.priority) { "High" -> Color(0xFFE67E22); "Low" -> Color(0xFF95A5A6); else -> MutedBlue }
 
+    var editingStaff by remember { mutableStateOf<String?>(null) }
+    var tempProgress by remember { mutableStateOf(0) }
+
     Card(
-        modifier = Modifier.fillMaxWidth().then(if (activity.priority == "High" && activity.actionStatus.lowercase() != "finished") Modifier.background(Color(0xFFE67E22).copy(alpha = 0.05f), RoundedCornerShape(12.dp)) else Modifier).clickable { onToggleExpansion() },
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp), shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color.White)
+        modifier = Modifier.fillMaxWidth().clickable { onToggleExpansion() },
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isExpanded) 4.dp else 1.dp),
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
         Row(modifier = Modifier.height(IntrinsicSize.Max)) {
-            Box(modifier = Modifier.fillMaxHeight().width(6.dp).background(statusColor))
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.fillMaxHeight().width(4.dp).background(statusColor))
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(activity.actionNumber, style = MaterialTheme.typography.labelMedium, color = MutedBlue, fontWeight = FontWeight.Bold)
-                            if (activity.priority == "High") Surface(color = Color(0xFFE67E22), shape = RoundedCornerShape(4.dp)) { Text("URGENT", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.ExtraBold) }
-                            if (isOverdueAction) Surface(color = Color(0xFFE74C3C).copy(alpha = 0.1f), shape = RoundedCornerShape(4.dp)) { Text("OVERDUE", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFE74C3C), fontWeight = FontWeight.Bold) }
-                            else if (isDueTodayAction) Surface(color = Color(0xFFF1C40F).copy(alpha = 0.1f), shape = RoundedCornerShape(4.dp)) { Text("DUE TODAY", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFD4AC0D), fontWeight = FontWeight.Bold) }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(activity.actionNumber, style = MaterialTheme.typography.labelMedium, color = MutedBlue, fontWeight = FontWeight.ExtraBold)
+                            if (activity.priority == "High") Surface(color = Color(0xFFE67E22), shape = RoundedCornerShape(4.dp)) { Text("URGENT", modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp) }
+                            if (isOverdueAction) Surface(color = Color(0xFFE74C3C).copy(alpha = 0.1f), shape = RoundedCornerShape(4.dp)) { Text("OVERDUE", modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFE74C3C), fontWeight = FontWeight.Bold, fontSize = 9.sp) }
+                            else if (isDueTodayAction) Surface(color = Color(0xFFF1C40F).copy(alpha = 0.1f), shape = RoundedCornerShape(4.dp)) { Text("DUE TODAY", modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFD4AC0D), fontWeight = FontWeight.Bold, fontSize = 9.sp) }
                         }
-                        Text(activity.description, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DarkBlueGray, maxLines = if (isExpanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (activity.subTasks.isNotEmpty() || activity.attachments.isNotEmpty()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (activity.subTasks.isNotEmpty()) Surface(color = SoftGray, shape = CircleShape) { Text(activity.subTasks.size.toString(), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontWeight = FontWeight.Bold, color = MutedBlue) }
-                                if (activity.attachments.isNotEmpty()) Surface(color = MutedBlue.copy(alpha = 0.1f), shape = CircleShape) { Icon(Icons.Default.Info, null, modifier = Modifier.size(14.dp).padding(4.dp), tint = MutedBlue) }
+                        Spacer(Modifier.height(4.dp))
+                        Text(activity.description, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DarkBlueGray, maxLines = if (isExpanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+                        
+                        if (!isExpanded) {
+                            Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Person, null, modifier = Modifier.size(14.dp), tint = MutedBlue)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(activity.assignedTo.firstOrNull() ?: "Unassigned", style = MaterialTheme.typography.bodySmall, color = Color.Gray, fontWeight = FontWeight.Medium)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.DateRange, null, modifier = Modifier.size(14.dp), tint = MutedBlue)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(activity.targetDate, style = MaterialTheme.typography.bodySmall, color = if (isOverdueAction) Color(0xFFE74C3C) else Color.Gray, fontWeight = FontWeight.Medium)
+                                }
+                                // Attachment Count Indicator
+                                if (activity.attachments.isNotEmpty()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Info, null, modifier = Modifier.size(14.dp), tint = MutedBlue)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("${activity.attachments.size}", style = MaterialTheme.typography.bodySmall, color = Color.Gray, fontWeight = FontWeight.Medium)
+                                    }
+                                }
                             }
-                            Spacer(Modifier.width(8.dp))
                         }
-                        IconButton(onClick = { onEdit(activity) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Edit, "Edit", tint = MutedBlue, modifier = Modifier.size(18.dp)) }
-                        IconButton(onClick = { onDelete(activity) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Delete, "Delete", tint = Color(0xFFE74C3C), modifier = Modifier.size(18.dp)) }
+                    }
+                    
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(color = SoftGray, shape = CircleShape) {
+                            IconButton(onClick = { onEdit(activity) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Edit, "Edit", tint = MutedBlue, modifier = Modifier.size(16.dp)) }
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Surface(color = Color(0xFFE74C3C).copy(alpha = 0.1f), shape = CircleShape) {
+                            IconButton(onClick = { onDelete(activity) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Delete, "Delete", tint = Color(0xFFE74C3C), modifier = Modifier.size(16.dp)) }
+                        }
+                        Spacer(Modifier.width(8.dp))
                         Icon(Icons.Default.ArrowDropDown, null, modifier = Modifier.rotate(rotationState).size(24.dp), tint = Color.Gray)
                     }
                 }
+
                 AnimatedVisibility(visible = isExpanded) {
-                    Column(modifier = Modifier.padding(top = 10.dp)) {
+                    Column(modifier = Modifier.padding(top = 16.dp)) {
                         val rateInt = activity.completionRate.replace("%", "").toIntOrNull() ?: 0
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            LinearProgressIndicator(progress = { (rateInt / 100f).coerceIn(0f, 1f) }, modifier = Modifier.weight(1f).height(6.dp).clip(CircleShape), color = if (rateInt >= 100) Color(0xFF27AE60) else MutedBlue, trackColor = SoftGray)
-                            Spacer(Modifier.width(12.dp))
-                            Text(activity.completionRate, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            InfoLabel(Icons.Default.Star, "Status: ${activity.actionStatus.uppercase()}", statusColor)
-                            InfoLabel(Icons.Default.Warning, "Priority: ${activity.priority}", priorityColor)
-                            InfoLabel(Icons.Default.Person, "Assigned to: ${activity.assignedTo.joinToString(", ")}")
-                            InfoLabel(Icons.Default.Info, "Channel: ${activity.channel} (${activity.subChannel})")
-                            InfoLabel(Icons.AutoMirrored.Filled.List, "Category: ${activity.category} > ${activity.subCategory}")
-                            InfoLabel(Icons.Default.DateRange, "Target Date: ${activity.targetDate}", if (isOverdueAction) Color(0xFFE74C3C) else if (isDueTodayAction) Color(0xFFD4AC0D) else Color.Gray)
-                            if (activity.lastUpdatedBy.isNotEmpty()) {
-                                val updaterName = users.find { it.staffId.trim() == activity.lastUpdatedBy.trim() }?.name ?: activity.lastUpdatedBy
-                                InfoLabel(Icons.Default.Edit, "Last Updated By: $updaterName", MutedBlue)
+                        Surface(color = SoftGray, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("AGGREGATED PROGRESS", style = MaterialTheme.typography.labelSmall, color = MutedBlue, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp)
+                                    Text(activity.completionRate, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.ExtraBold, color = if (rateInt >= 100) Color(0xFF27AE60) else DarkBlueGray)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                LinearProgressIndicator(
+                                    progress = { (rateInt / 100f).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                                    color = if (rateInt >= 100) Color(0xFF27AE60) else MutedBlue,
+                                    trackColor = Color.White
+                                )
                             }
                         }
-                        HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
 
-                        Row(modifier = Modifier.fillMaxWidth().padding(start = 12.dp)) {
-                            Box(modifier = Modifier.width(3.dp).padding(top = 12.dp, bottom = 24.dp).height(IntrinsicSize.Min).clip(CircleShape).background(BorderGray))
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                // Sub-Tasks Section
-                                Surface(color = SoftGray.copy(alpha = 0.6f), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray.copy(alpha = 0.5f))) {
-                                    Column(modifier = Modifier.padding(16.dp)) {
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            val currentTotalWeight = activity.subTasks.sumOf { it.weight }
-                                            val canAddMore = currentTotalWeight < 4
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.AutoMirrored.Filled.List, null, modifier = Modifier.size(16.dp), tint = MutedBlue)
-                                                Spacer(Modifier.width(8.dp))
-                                                Text("SUB-TASKS", style = MaterialTheme.typography.labelLarge, color = MutedBlue, fontWeight = FontWeight.ExtraBold)
-                                            }
-                                            TextButton(onClick = { onAddSubTask(activity.actionNumber) }, colors = ButtonDefaults.textButtonColors(contentColor = MutedBlue), enabled = canAddMore) {
-                                                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
-                                                Text(if (canAddMore) "Add New" else "Full", fontSize = 12.sp)
+                        if (activity.assignedTo.isNotEmpty()) {
+                            SectionHeading("CONTRIBUTION TRACKING")
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                activity.assignedTo.forEach { staff ->
+                                    val progress = activity.staffProgress[staff] ?: 0
+                                    val isMe = currentUser?.name?.equals(staff, ignoreCase = true) == true
+                                    val isAdmin = currentUser?.role?.lowercase()?.contains("admin") == true
+                                    val canEdit = isMe || isAdmin
+                                    val isEditing = editingStaff == staff
+                                    
+                                    Column {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(staff, style = MaterialTheme.typography.labelMedium, fontWeight = if (isMe) FontWeight.Bold else FontWeight.Medium, color = if (isMe) MutedBlue else DarkBlueGray)
+                                            if (isMe) Text(" (YOU)", style = MaterialTheme.typography.labelSmall, color = MutedBlue, fontWeight = FontWeight.Bold)
+                                            Spacer(Modifier.weight(1f))
+                                            Text(if (isEditing) "$tempProgress%" else "$progress%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            
+                                            if (canEdit) {
+                                                if (isEditing) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        TextButton(
+                                                            onClick = { 
+                                                                onUpdateStaffProgress(staff, tempProgress)
+                                                                editingStaff = null 
+                                                            },
+                                                            contentPadding = PaddingValues(horizontal = 8.dp)
+                                                        ) {
+                                                            Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp))
+                                                            Spacer(Modifier.width(4.dp))
+                                                            Text("Apply", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                        }
+                                                        IconButton(onClick = { editingStaff = null }, modifier = Modifier.size(24.dp)) {
+                                                            Icon(Icons.Default.Close, "Cancel", tint = Color(0xFFE74C3C), modifier = Modifier.size(16.dp))
+                                                        }
+                                                    }
+                                                } else {
+                                                    Button(
+                                                        onClick = { 
+                                                            editingStaff = staff
+                                                            tempProgress = progress
+                                                        },
+                                                        modifier = Modifier.height(28.dp),
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        colors = ButtonDefaults.buttonColors(containerColor = MutedBlue.copy(alpha = 0.1f), contentColor = MutedBlue)
+                                                    ) {
+                                                        Icon(Icons.Default.Edit, null, modifier = Modifier.size(14.dp))
+                                                        Spacer(Modifier.width(6.dp))
+                                                        Text("Update Progress", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
                                             }
                                         }
-                                        Spacer(Modifier.height(12.dp))
-                                        activity.subTasks.forEach { subTask -> SubTaskItem(subTask, { onEditSubTask(subTask) }, { onDeleteSubTask(subTask.subtaskId) }); Spacer(Modifier.height(8.dp)) }
-                                        if (activity.subTasks.isEmpty()) { Text("No sub-tasks defined.", style = MaterialTheme.typography.bodySmall, color = Color.Gray, modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp), textAlign = TextAlign.Center) }
-                                    }
-                                }
-
-                                Spacer(Modifier.height(16.dp))
-
-                                // Attachments Section
-                                Surface(color = SoftGray.copy(alpha = 0.6f), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray.copy(alpha = 0.5f))) {
-                                    Column(modifier = Modifier.padding(16.dp)) {
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Default.Info, null, modifier = Modifier.size(16.dp), tint = MutedBlue)
-                                                Spacer(Modifier.width(8.dp))
-                                                Text("ATTACHMENTS", style = MaterialTheme.typography.labelLarge, color = MutedBlue, fontWeight = FontWeight.ExtraBold)
-                                            }
-                                            TextButton(onClick = { onAddAttachment(activity.actionNumber) }, colors = ButtonDefaults.textButtonColors(contentColor = MutedBlue)) {
-                                                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
-                                                Text("Add File", fontSize = 12.sp)
-                                            }
-                                        }
-                                        Spacer(Modifier.height(12.dp))
-                                        activity.attachments.forEach { attachment -> 
-                                            AttachmentItem(
-                                                attachment = attachment, 
-                                                onClick = { onOpenAttachment(attachment) },
-                                                onDelete = { onDeleteAttachment(attachment.attachmentId) }
+                                        if (isEditing) {
+                                            Slider(
+                                                value = tempProgress.toFloat(),
+                                                onValueChange = { tempProgress = it.toInt() },
+                                                valueRange = 0f..100f,
+                                                modifier = Modifier.height(24.dp),
+                                                colors = SliderDefaults.colors(thumbColor = MutedBlue, activeTrackColor = MutedBlue)
                                             )
-                                            Spacer(Modifier.height(8.dp)) 
+                                        } else {
+                                            LinearProgressIndicator(
+                                                progress = { progress / 100f },
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(4.dp).clip(CircleShape),
+                                                color = if (canEdit) MutedBlue else MutedBlue.copy(alpha = 0.6f),
+                                                trackColor = SoftGray
+                                            )
                                         }
-                                        if (activity.attachments.isEmpty()) { Text("No file attachments.", style = MaterialTheme.typography.bodySmall, color = Color.Gray, modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp), textAlign = TextAlign.Center) }
                                     }
                                 }
+                            }
+                        }
+
+                        SectionHeading("CORE INFORMATION")
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                DetailItem("Status", activity.actionStatus.uppercase(), Icons.Default.Star, statusColor)
+                                DetailItem("Assigned To", activity.assignedTo.joinToString(", "), Icons.Default.Person)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                DetailItem("Priority", activity.priority, Icons.Default.Warning, priorityColor)
+                                DetailItem("Deadline", activity.targetDate, Icons.Default.DateRange, if (isOverdueAction) Color(0xFFE74C3C) else MutedBlue)
+                            }
+                        }
+
+                        SectionHeading("ORIGIN & CATEGORY")
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                val assignedByText = if (activity.assignedByName.isNotEmpty() || activity.assignedById.isNotEmpty()) {
+                                    activity.assignedByName.ifBlank { activity.assignedById }
+                                } else "Administrative"
+                                DetailItem("Assigned By", assignedByText, Icons.Default.AccountCircle)
+                                DetailItem("Channel", "${activity.channel} (${activity.subChannel})", Icons.Default.Info)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                val updaterName = users.find { it.staffId.trim() == activity.lastUpdatedBy.trim() }?.name ?: activity.lastUpdatedBy
+                                if (updaterName.isNotEmpty()) DetailItem("Last Update", updaterName, Icons.Default.Edit)
+                                DetailItem("Category", "${activity.category} > ${activity.subCategory}", Icons.AutoMirrored.Filled.List)
                             }
                         }
 
                         if (activity.actionResponse.isNotEmpty()) {
-                            HorizontalDivider(Modifier.padding(vertical = 16.dp), color = BorderGray)
-                            Text("ACTION RESPONSE", style = MaterialTheme.typography.labelLarge, color = Color.Gray, fontWeight = FontWeight.Bold)
-                            Text(activity.actionResponse, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp), color = Color(0xFF34495E))
+                            SectionHeading("RESPONSE")
+                            Surface(color = Color(0xFFF1F4F7), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(activity.actionResponse, style = MaterialTheme.typography.bodySmall, color = DarkBlueGray, lineHeight = 18.sp)
+                                }
+                            }
+                        }
+
+                        SectionHeading("ATTACHMENTS")
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Files (${activity.attachments.size})", style = MaterialTheme.typography.bodySmall, color = Color.Gray, fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { onAddAttachment(activity.actionNumber) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                                Icon(Icons.Default.Add, null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Add File", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        
+                        if (activity.attachments.isNotEmpty()) {
+                            Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                activity.attachments.forEach { attachment -> 
+                                    AttachmentItem(
+                                        attachment = attachment, 
+                                        onClick = { onOpenAttachment(attachment) },
+                                        onDelete = { onDeleteAttachment(attachment.attachmentId) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -437,61 +611,259 @@ fun AttachmentItem(attachment: Attachment, onClick: () -> Unit, onDelete: () -> 
     Surface(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
         color = Color.White,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(8.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray)
     ) {
-        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Info, null, modifier = Modifier.size(24.dp), tint = MutedBlue)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(attachment.fileName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = DarkBlueGray)
-                Text("${attachment.fileSize} • ${attachment.fileType.uppercase()} • By ${attachment.uploadedBy}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+        Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(color = MutedBlue.copy(alpha = 0.1f), shape = RoundedCornerShape(4.dp), modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Default.Info, null, modifier = Modifier.padding(6.dp), tint = MutedBlue)
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Delete, null, tint = Color(0xFFE74C3C), modifier = Modifier.size(16.dp)) }
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(attachment.fileName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = DarkBlueGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${attachment.fileSize} • ${attachment.fileType.uppercase()}", style = MaterialTheme.typography.labelSmall, color = Color.Gray, fontSize = 9.sp)
+                if (attachment.actionNumber.isNotEmpty()) {
+                    Text("Related to: ${attachment.actionNumber}", style = MaterialTheme.typography.labelSmall, color = MutedBlue, fontSize = 8.sp)
+                }
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Delete, null, tint = Color(0xFFE74C3C).copy(alpha = 0.8f), modifier = Modifier.size(14.dp)) }
         }
     }
 }
 
 @Composable
-fun SubTaskItem(subTask: SubTask, onEdit: () -> Unit, onDelete: () -> Unit) {
-    var showExplanation by remember { mutableStateOf(false) }
-    val statusColor = Utils.getStatusColor(subTask.status)
-    val subTaskShape = RoundedCornerShape(topStart = 4.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 24.dp)
-
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable { showExplanation = !showExplanation },
-        color = Color.White,
-        shape = subTaskShape,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray)
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.width(5.dp).height(30.dp).clip(RoundedCornerShape(3.dp)).background(statusColor))
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(subTask.taskName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                        Icon(Icons.Default.Person, null, modifier = Modifier.size(12.dp), tint = Color.Gray)
-                        Spacer(Modifier.width(4.dp))
-                        Text(subTask.assignedTo, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-                        Spacer(Modifier.width(12.dp))
-                        Surface(color = SoftGray, shape = RoundedCornerShape(4.dp)) {
-                            Text("${subTask.weight * 25}%", modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = DarkBlueGray, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                Row {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Edit, null, tint = MutedBlue, modifier = Modifier.size(18.dp)) }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Delete, null, tint = Color(0xFFE74C3C), modifier = Modifier.size(18.dp)) }
+fun AttachmentsScreen(
+    activities: List<Activity>,
+    onOpenAttachment: (Attachment) -> Unit,
+    onDeleteAttachment: (String) -> Unit
+) {
+    val allAttachments = activities.flatMap { it.attachments }.distinctBy { it.attachmentId }
+    
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Global Attachments", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
+        Text("Displaying all files associated with active records", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        
+        Spacer(Modifier.height(16.dp))
+        
+        if (allAttachments.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.Info, null, modifier = Modifier.size(48.dp), tint = Color.LightGray)
+                    Spacer(Modifier.height(8.dp))
+                    Text("No attachments found", color = Color.Gray)
                 }
             }
-            if (showExplanation && subTask.explanation.isNotBlank()) {
-                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = BorderGray.copy(alpha = 0.5f))
-                Text(subTask.explanation, style = MaterialTheme.typography.bodySmall, color = Color(0xFF34495E), lineHeight = 18.sp)
-                Text("STATUS: ${subTask.status.uppercase()}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp), color = statusColor, fontWeight = FontWeight.Bold)
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(allAttachments) { attachment ->
+                    AttachmentItem(
+                        attachment = attachment,
+                        onClick = { onOpenAttachment(attachment) },
+                        onDelete = { onDeleteAttachment(attachment.attachmentId) }
+                    )
+                }
             }
         }
     }
+}
+
+@OptIn(ExperimentalResourceApi::class)
+@Composable
+fun FileViewerScreen(
+    attachment: Attachment,
+    content: String?,
+    imageBytes: ByteArray?,
+    onBack: () -> Unit,
+    onOpenExternal: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize().background(Color.White)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MutedBlue,
+            contentColor = Color.White
+        ) {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(attachment.fileName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        when {
+                            content != null -> "Internal View (Text)"
+                            imageBytes != null -> "Internal View (Image)"
+                            else -> "Binary File"
+                        },
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                IconButton(onClick = onOpenExternal) {
+                    Icon(Icons.Default.Share, "Open in System")
+                }
+            }
+        }
+        
+        Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            when {
+                content != null -> {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        Text(
+                            text = content,
+                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                            color = DarkBlueGray
+                        )
+                    }
+                }
+                imageBytes != null -> {
+                    val bitmap = remember(imageBytes) { imageBytes.decodeToImageBitmap() }
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = attachment.fileName,
+                            modifier = Modifier.fillMaxSize().padding(8.dp),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                        )
+                    }
+                }
+                else -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Default.Info, null, modifier = Modifier.size(64.dp), tint = Color.LightGray)
+                        Spacer(Modifier.height(16.dp))
+                        Text("Preview not available for this file type", color = Color.Gray)
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = onOpenExternal, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue)) {
+                            Text("Open Externally")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AttachmentDialog(
+    actionId: String,
+    currentUser: User?,
+    viewModel: AppViewModel,
+    onDismiss: () -> Unit,
+    onConfirm: (Attachment) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Attachment", fontWeight = FontWeight.Bold, color = DarkBlueGray) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Action ID: $actionId", style = MaterialTheme.typography.labelMedium, color = MutedBlue)
+                Text("Click the button below to select a file from your device.")
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = true,
+                onClick = {
+                    viewModel.pickAndAddAttachment(actionId)
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = MutedBlue),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text("Pick & Add File")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) {
+                Text("Cancel")
+            }
+        },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(12.dp)
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateFilterDialog(
+    initialStartDate: Long?,
+    initialEndDate: Long?,
+    onDismiss: () -> Unit,
+    onConfirm: (Long?, Long?) -> Unit
+) {
+    var selectedTab by remember { mutableStateOf(if (initialEndDate != null && initialStartDate != initialEndDate) 1 else 0) }
+    
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = initialStartDate ?: System.currentTimeMillis()
+    )
+    val dateRangePickerState = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initialStartDate,
+        initialSelectedEndDateMillis = initialEndDate
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                if (selectedTab == 0) {
+                    onConfirm(datePickerState.selectedDateMillis, datePickerState.selectedDateMillis)
+                } else {
+                    onConfirm(dateRangePickerState.selectedStartDateMillis, dateRangePickerState.selectedEndDateMillis)
+                }
+            }) { Text("Apply Filter") }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                onConfirm(null, null)
+            }) { Text("Clear") }
+        },
+        title = { 
+            Column {
+                Text("Select Date Filter", fontWeight = FontWeight.Bold, color = DarkBlueGray)
+                TabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent, contentColor = MutedBlue) {
+                    Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Specific Date", fontWeight = FontWeight.Bold) })
+                    Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Date Interval", fontWeight = FontWeight.Bold) })
+                }
+            }
+        },
+        text = {
+            Box(modifier = Modifier.height(450.dp).width(400.dp)) {
+                if (selectedTab == 0) {
+                    DatePicker(
+                        state = datePickerState,
+                        title = null,
+                        headline = null,
+                        showModeToggle = false,
+                        colors = DatePickerDefaults.colors(
+                            selectedDayContainerColor = MutedBlue,
+                            todayContentColor = MutedBlue,
+                            todayDateBorderColor = MutedBlue
+                        )
+                    )
+                } else {
+                    DateRangePicker(
+                        state = dateRangePickerState,
+                        title = null,
+                        headline = null,
+                        showModeToggle = false,
+                        colors = DatePickerDefaults.colors(
+                            selectedDayContainerColor = MutedBlue,
+                            todayContentColor = MutedBlue,
+                            todayDateBorderColor = MutedBlue,
+                            dayInSelectionRangeContainerColor = MutedBlue.copy(alpha = 0.1f)
+                        )
+                    )
+                }
+            }
+        },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(12.dp)
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -589,7 +961,7 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
                     }
                     ExposedDropdownMenuBox(expanded = statusExpanded, onExpandedChange = { statusExpanded = it }, modifier = Modifier.weight(1f)) {
                         OutlinedTextField(value = statusState, onValueChange = {}, readOnly = true, label = { Text("Action Status") }, leadingIcon = { Icon(Icons.Default.Star, null, tint = MutedBlue) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
-                        ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }, modifier = Modifier.background(Color.White)) { (statusList.ifEmpty { listOf("assigned", "in progress", "finished") }).forEach { status -> DropdownMenuItem(text = { Text(status) }, onClick = { statusState = status; statusExpanded = false; if (status.equals("finished", ignoreCase = true)) completionRateState = "100%" else if (status.equals("assigned", ignoreCase = true) && completionRateState == "100%") completionRateState = "0%" }) } }
+                        ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }, modifier = Modifier.background(Color.White)) { (statusList.ifEmpty { listOf("assigned", "in progress", "finished", "cancelled") }).forEach { status -> DropdownMenuItem(text = { Text(status) }, onClick = { statusState = status; statusExpanded = false; if (status.equals("finished", ignoreCase = true)) completionRateState = "100%" else if (status.equals("assigned", ignoreCase = true) && completionRateState == "100%") completionRateState = "0%" }) } }
                     }
                 }
                 Text("Channel & Categorization", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
@@ -615,205 +987,15 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
                     OutlinedTextField(value = subCategory2State, onValueChange = { subCategory2State = it }, label = { Text("Sub-Category 2") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
                 }
                 Text("Progress & Feedback", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
-                OutlinedTextField(value = completionRateState, onValueChange = { completionRateState = it }, label = { Text("Progress (%)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
+                OutlinedTextField(value = completionRateState, onValueChange = { completionRateState = it }, label = { Text("Progress (%)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors, readOnly = true)
                 OutlinedTextField(value = actionResponseState, onValueChange = { actionResponseState = it }, label = { Text("Action Response Detail") }, modifier = Modifier.fillMaxWidth(), minLines = 4, shape = RoundedCornerShape(8.dp), colors = dropdownColors)
             }
             Spacer(Modifier.height(24.dp))
         }
         Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") }
+            TextButton(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), modifier = Modifier.padding(bottom = 12.dp)) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
-            Button(enabled = assignedToState.isNotEmpty() && descState.isNotBlank() && channelState.isNotBlank() && subChannelState.isNotBlank() && categoryState.isNotBlank() && subCategoryState.isNotBlank() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(), onClick = { onConfirm(Activity(actionNumber = activity?.actionNumber ?: "", assignedTo = assignedToState, description = descState, channel = channelState, subChannel = subChannelState, category = categoryState, subCategory = subCategoryState, subCategory2 = subCategory2State, completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%", actionStatus = statusState, targetDate = "$selectedDay/$selectedMonth/$selectedYear", actionResponse = actionResponseState, priority = priorityState, lastUpdatedBy = activity?.lastUpdatedBy ?: "", subTasks = activity?.subTasks ?: emptyList(), attachments = activity?.attachments ?: emptyList())) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)) { Text("Save Action Profile", fontWeight = FontWeight.Bold) }
+            Button(enabled = assignedToState.isNotEmpty() && descState.isNotBlank() && channelState.isNotBlank() && subChannelState.isNotBlank() && categoryState.isNotBlank() && subCategoryState.isNotBlank() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(), onClick = { onConfirm(Activity(actionNumber = activity?.actionNumber ?: "", assignedTo = assignedToState, description = descState, channel = channelState, subChannel = subChannelState, category = categoryState, subCategory = subCategoryState, subCategory2 = subCategory2State, completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%", actionStatus = statusState, targetDate = "$selectedDay/$selectedMonth/$selectedYear", actionResponse = actionResponseState, priority = priorityState, lastUpdatedBy = activity?.lastUpdatedBy ?: "", attachments = activity?.attachments ?: emptyList(), assignedById = activity?.assignedById ?: "", assignedByName = activity?.assignedByName ?: "")) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)) { Text("Save Action Profile", fontWeight = FontWeight.Bold) }
         }
     }
-}
-
-@Composable
-fun InfoLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color = Color.Gray) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 1.dp)) {
-        Icon(icon, null, modifier = Modifier.size(14.dp), tint = MutedBlue.copy(alpha = 0.8f))
-        Spacer(Modifier.width(10.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = if (color == Color.Gray) Color(0xFF34495E) else color, fontWeight = if (color != Color.Gray) FontWeight.Bold else FontWeight.Normal)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SubTaskDialog(subTask: SubTask?, actionId: String, staffList: List<String>, statusList: List<String>, availableWeight: Int, onDismiss: () -> Unit, onConfirm: (SubTask) -> Unit) {
-    var taskName by remember { mutableStateOf(subTask?.taskName ?: "") }
-    var assignedTo by remember { mutableStateOf(subTask?.assignedTo ?: "") }
-    var explanation by remember { mutableStateOf(subTask?.explanation ?: "") }
-    var status by remember { mutableStateOf(subTask?.status ?: statusList.firstOrNull().orEmpty()) }
-    var weight by remember { mutableStateOf(subTask?.weight ?: if (availableWeight >= 1) 1 else 0) }
-
-    var staffExpanded by remember { mutableStateOf(false) }
-    var statusExpanded by remember { mutableStateOf(false) }
-    var weightExpanded by remember { mutableStateOf(false) }
-    val dropdownColors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, focusedContainerColor = Color.White, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue)
-
-    AlertDialog(
-        onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.widthIn(max = 500.dp).padding(16.dp),
-        title = { Text(if (subTask == null) "Create New Sub-Task" else "Edit Sub-Task", fontWeight = FontWeight.Bold, color = DarkBlueGray) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Parent Action: $actionId", style = MaterialTheme.typography.labelMedium, color = MutedBlue, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = taskName, onValueChange = { taskName = it }, label = { Text("Sub-Task Name (Required)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ExposedDropdownMenuBox(expanded = staffExpanded, onExpandedChange = { staffExpanded = it }, modifier = Modifier.weight(1f)) {
-                        OutlinedTextField(value = assignedTo, onValueChange = {}, readOnly = true, label = { Text("Assign To") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
-                        ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }, modifier = Modifier.background(Color.White)) { staffList.forEach { staff -> DropdownMenuItem(text = { Text(staff) }, onClick = { assignedTo = staff; staffExpanded = false }) } }
-                    }
-                    ExposedDropdownMenuBox(expanded = statusExpanded, onExpandedChange = { statusExpanded = it }, modifier = Modifier.weight(1f)) {
-                        OutlinedTextField(value = status, onValueChange = {}, readOnly = true, label = { Text("Status") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
-                        ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }, modifier = Modifier.background(Color.White)) { (statusList.ifEmpty { listOf("assigned", "in progress", "finished") }).forEach { s -> DropdownMenuItem(text = { Text(s) }, onClick = { status = s; statusExpanded = false }) } }
-                    }
-                }
-                ExposedDropdownMenuBox(expanded = weightExpanded, onExpandedChange = { weightExpanded = it }, modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(value = "Weight: $weight (${weight * 25}%)", onValueChange = {}, readOnly = true, label = { Text("Task Importance (Weight)") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = weightExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
-                    ExposedDropdownMenu(expanded = weightExpanded, onDismissRequest = { weightExpanded = false }, modifier = Modifier.background(Color.White)) {
-                        (1..availableWeight).forEach { w ->
-                            DropdownMenuItem(text = { Text("Weight: $w (${w * 25}%)") }, onClick = { weight = w; weightExpanded = false })
-                        }
-                    }
-                }
-                OutlinedTextField(value = explanation, onValueChange = { explanation = it }, label = { Text("Explanation") }, modifier = Modifier.fillMaxWidth(), minLines = 4, shape = RoundedCornerShape(8.dp), colors = dropdownColors)
-            }
-        },
-        confirmButton = { Button(enabled = assignedTo.isNotBlank() && taskName.isNotBlank() && weight > 0, onClick = { onConfirm(SubTask(subtaskId = subTask?.subtaskId ?: "SUB-${actionId.substringAfter("ACT-")}-${(10..99).random()}", actionId = actionId, assignedTo = assignedTo, taskName = taskName, explanation = explanation, status = status, weight = weight)) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp)) { Text(if (subTask == null) "Create Sub-Task" else "Save Changes") } },
-        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) { Text("Cancel") } }, containerColor = Color.White, shape = RoundedCornerShape(12.dp)
-    )
-}
-
-@Composable
-fun AttachmentDialog(
-    actionId: String,
-    currentUser: User?,
-    viewModel: AppViewModel, // 1. Added the viewModel parameter
-    onDismiss: () -> Unit,
-    onConfirm: (Attachment) -> Unit
-) {
-    // Note: Since you are using pickAndAddAttachment, these variables
-    // are technically not needed anymore because the file picker gets this info!
-    var fileName by remember { mutableStateOf("") }
-    var fileType by remember { mutableStateOf("pdf") }
-    var fileSize by remember { mutableStateOf("1.2 MB") }
-
-    val dropdownColors = OutlinedTextFieldDefaults.colors(
-        unfocusedContainerColor = SoftGray,
-        focusedContainerColor = Color.White,
-        unfocusedBorderColor = Color.Transparent,
-        focusedBorderColor = MutedBlue
-    )
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add Attachment", fontWeight = FontWeight.Bold, color = DarkBlueGray) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Action ID: $actionId", style = MaterialTheme.typography.labelMedium, color = MutedBlue)
-                Text("Click the button below to select a file from your device.")
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = true,
-                onClick = {
-                    // 1. ADD THIS PRINT STATEMENT
-                    println("UI_DEBUG: Button Clicked! Calling ViewModel for Action: $actionId")
-
-                    viewModel.pickAndAddAttachment(actionId)
-                    onDismiss()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = MutedBlue),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("Pick & Add File")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) {
-                Text("Cancel")
-            }
-        },
-        containerColor = Color.White,
-        shape = RoundedCornerShape(12.dp)
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun DateFilterDialog(
-    initialStartDate: Long?,
-    initialEndDate: Long?,
-    onDismiss: () -> Unit,
-    onConfirm: (Long?, Long?) -> Unit
-) {
-    var selectedTab by remember { mutableStateOf(if (initialEndDate != null && initialStartDate != initialEndDate) 1 else 0) }
-    
-    val datePickerState = rememberDatePickerState(
-        initialSelectedDateMillis = initialStartDate ?: System.currentTimeMillis()
-    )
-    val dateRangePickerState = rememberDateRangePickerState(
-        initialSelectedStartDateMillis = initialStartDate,
-        initialSelectedEndDateMillis = initialEndDate
-    )
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = {
-                if (selectedTab == 0) {
-                    onConfirm(datePickerState.selectedDateMillis, datePickerState.selectedDateMillis)
-                } else {
-                    onConfirm(dateRangePickerState.selectedStartDateMillis, dateRangePickerState.selectedEndDateMillis)
-                }
-            }) { Text("Apply Filter") }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                onConfirm(null, null)
-            }) { Text("Clear") }
-        },
-        title = { 
-            Column {
-                Text("Select Date Filter", fontWeight = FontWeight.Bold, color = DarkBlueGray)
-                TabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent, contentColor = MutedBlue) {
-                    Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Specific Date", fontWeight = FontWeight.Bold) })
-                    Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Date Interval", fontWeight = FontWeight.Bold) })
-                }
-            }
-        },
-        text = {
-            Box(modifier = Modifier.height(450.dp).width(400.dp)) {
-                if (selectedTab == 0) {
-                    DatePicker(
-                        state = datePickerState,
-                        title = null,
-                        headline = null,
-                        showModeToggle = false,
-                        colors = DatePickerDefaults.colors(
-                            selectedDayContainerColor = MutedBlue,
-                            todayContentColor = MutedBlue,
-                            todayDateBorderColor = MutedBlue
-                        )
-                    )
-                } else {
-                    DateRangePicker(
-                        state = dateRangePickerState,
-                        title = null,
-                        headline = null,
-                        showModeToggle = false,
-                        colors = DatePickerDefaults.colors(
-                            selectedDayContainerColor = MutedBlue,
-                            todayContentColor = MutedBlue,
-                            todayDateBorderColor = MutedBlue,
-                            dayInSelectionRangeContainerColor = MutedBlue.copy(alpha = 0.1f)
-                        )
-                    )
-                }
-            }
-        },
-        containerColor = Color.White,
-        shape = RoundedCornerShape(12.dp)
-    )
 }

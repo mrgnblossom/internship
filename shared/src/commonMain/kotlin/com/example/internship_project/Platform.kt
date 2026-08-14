@@ -6,6 +6,8 @@ interface Platform {
     fun saveFile(fileName: String, content: String)
     fun pickFile(): SelectedFile?
     fun openFile(path: String)
+    fun readTextFile(path: String): String?
+    fun readFileBytes(path: String): ByteArray?
 }
 
 data class SelectedFile(

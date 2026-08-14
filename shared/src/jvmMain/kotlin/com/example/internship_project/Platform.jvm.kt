@@ -72,6 +72,30 @@ class JVMPlatform: Platform {
             e.printStackTrace()
         }
     }
+
+    override fun readTextFile(path: String): String? {
+        return try {
+            val file = File(path)
+            if (file.exists() && file.isFile) {
+                file.readText()
+            } else null
+        } catch (e: Exception) {
+            println("Failed to read text file: ${e.message}")
+            null
+        }
+    }
+
+    override fun readFileBytes(path: String): ByteArray? {
+        return try {
+            val file = File(path)
+            if (file.exists() && file.isFile) {
+                file.readBytes()
+            } else null
+        } catch (e: Exception) {
+            println("Failed to read file bytes: ${e.message}")
+            null
+        }
+    }
 }
 
 actual fun getPlatform(): Platform = JVMPlatform()

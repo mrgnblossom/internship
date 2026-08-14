@@ -5,26 +5,6 @@ import kotlin.math.ln
 import kotlin.math.pow
 
 object Utils {
-    /**
-     * Calculates completion rate based on sub-task weights.
-     * Total weight for an action is fixed at 4 (representing 100%).
-     */
-    fun calculateCompletionRate(subTasks: List<SubTask>): String {
-        if (subTasks.isEmpty()) return "0%"
-        
-        val achievedWeight = subTasks.sumOf { subTask ->
-            val statusMultiplier = when (subTask.status.lowercase()) {
-                "finished" -> 1.0
-                "in progress" -> 0.5
-                else -> 0.0
-            }
-            subTask.weight * statusMultiplier
-        }
-        
-        val percentage = (achievedWeight / 4.0) * 100
-        return "${percentage.toInt()}%"
-    }
-
     fun isOverdue(date: String): Boolean {
         if (date.isBlank()) return false
         val target = parseDate(date)
@@ -126,6 +106,7 @@ object Utils {
             "finished" -> Color(0xFF27AE60)
             "in progress" -> Color(0xFF2980B9)
             "assigned" -> Color(0xFFF39C12)
+            "cancelled" -> Color(0xFFE74C3C)
             else -> Color(0xFFBDC3C7)
         }
     }
@@ -140,12 +121,14 @@ object Utils {
     }
 
     fun convertToCSV(activities: List<Activity>, users: List<User>): String {
-        val header = "Action Number,Assigned To,Description,Channel,Sub-Channel,Category,Sub-Category,Completion Rate,Status,Target Date,Priority,Last Updated By\n"
+        val header = "Action Number,Assigned To,Assigned By,Description,Channel,Sub-Channel,Category,Sub-Category,Completion Rate,Status,Target Date,Priority,Last Updated By\n"
         val rows = activities.joinToString("\n") { activity ->
             val updaterName = users.find { it.staffId == activity.lastUpdatedBy }?.name ?: activity.lastUpdatedBy
+            val assignedByName = activity.assignedByName.ifBlank { activity.assignedById }
             listOf(
                 activity.actionNumber,
                 "\"${activity.assignedTo.joinToString(", ")}\"",
+                "\"$assignedByName\"",
                 "\"${activity.description.replace("\"", "\"\"")}\"",
                 activity.channel,
                 activity.subChannel,
@@ -159,5 +142,13 @@ object Utils {
             ).joinToString(",")
         }
         return header + rows
+    }
+
+    /**
+     * Normalizes a string for search by removing all non-alphanumeric characters 
+     * (spaces, hyphens, underscores, etc.) and converting to lowercase.
+     */
+    fun normalizeId(id: String): String {
+        return id.replace(Regex("[^a-zA-Z0-9]"), "").lowercase()
     }
 }

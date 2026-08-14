@@ -33,7 +33,6 @@ class ApiService {
     private val baseUrl = "http://$host:$port/activities"
     private val staffUrl = "http://$host:$port/staff"
     private val statusUrl = "http://$host:$port/status"
-    private val subTasksUrl = "http://$host:$port/subtasks"
     private val channelsUrl = "http://$host:$port/channels"
     private val subChannelsUrl = "http://$host:$port/sub_channels"
     private val categoriesUrl = "http://$host:$port/categories"
@@ -41,6 +40,7 @@ class ApiService {
     private val credentialsUrl = "http://$host:$port/credentials"
     private val priorityUrl = "http://$host:$port/priority"
     private val attachmentsUrl = "http://$host:$port/attachments"
+    private val assignedByUrl = "http://$host:$port/assigned_by"
 
     suspend fun getActivities(): List<Activity> {
         val response = try {
@@ -84,6 +84,23 @@ class ApiService {
             val element = json.parseToJsonElement(bodyString)
             if (element is JsonArray) {
                 json.decodeFromJsonElement<List<PriorityInfo>>(element)
+            } else {
+                emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun getAssignedBy(): List<AssignedBy> {
+        val response = try { client.get(assignedByUrl) } catch (e: Exception) { return emptyList() }
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
+
+        return try {
+            val element = json.parseToJsonElement(bodyString)
+            if (element is JsonArray) {
+                json.decodeFromJsonElement<List<AssignedBy>>(element)
             } else {
                 emptyList()
             }
@@ -210,27 +227,6 @@ class ApiService {
         }
     }
 
-    suspend fun getSubTasks(): List<SubTask> {
-        val response = try { client.get(subTasksUrl) } catch (e: Exception) { return emptyList() }
-        val bodyString = response.bodyAsText().trim()
-        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
-
-        return try {
-            val element = json.parseToJsonElement(bodyString)
-            when {
-                element is JsonObject && element.containsKey("subtasks") -> {
-                    json.decodeFromJsonElement<List<SubTask>>(element["subtasks"]!!)
-                }
-                element is JsonArray -> {
-                    json.decodeFromJsonElement<List<SubTask>>(element)
-                }
-                else -> emptyList()
-            }
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
-
     suspend fun getUsers(): List<User> {
         val response = try { client.get(credentialsUrl) } catch (e: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
@@ -292,13 +288,6 @@ class ApiService {
         }
     }
 
-    suspend fun addSubTask(subTask: SubTask) {
-        client.post(subTasksUrl) {
-            contentType(ContentType.Application.Json)
-            setBody(subTask)
-        }
-    }
-
     suspend fun addAttachment(attachment: Attachment): Boolean {
         return try {
             val response = client.post(attachmentsUrl) {
@@ -320,19 +309,8 @@ class ApiService {
         }
     }
 
-    suspend fun updateSubTask(subTask: SubTask) {
-        client.put("$subTasksUrl/${subTask.subtaskId}") {
-            contentType(ContentType.Application.Json)
-            setBody(subTask)
-        }
-    }
-
     suspend fun deleteActivity(id: String) {
         client.delete("$baseUrl/$id")
-    }
-
-    suspend fun deleteSubTask(id: String) {
-        client.delete("$subTasksUrl/$id")
     }
 
     suspend fun deleteAttachment(id: String) {

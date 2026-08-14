@@ -4,13 +4,16 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.*
 
 enum class Screen {
     Login,
     Dashboard,
-    ActivityForm
+    ActivityForm,
+    Attachments,
+    FileViewer
 }
 
 /**
@@ -120,28 +123,29 @@ data class Activity(
     @SerialName("last_updated_by")
     val lastUpdatedBy: String = "",
 
-    val subTasks: List<SubTask> = emptyList(),
+    @SerialName("assigned_by_id")
+    val assignedById: String = "",
+    @SerialName("assigned_by_name")
+    val assignedByName: String = "",
     
     @Serializable(with = FlexibleAttachmentListSerializer::class)
-    val attachments: List<Attachment> = emptyList()
-)
+    val attachments: List<Attachment> = emptyList(),
 
-@Serializable
-data class SubTask(
-    @SerialName("subtask_id") val subtaskId: String,
-    @SerialName("action_id") val actionId: String,
-    @SerialName("assigned_to") val assignedTo: String,
-    @SerialName("task_name") val taskName: String,
-    val explanation: String,
-    val status: String,
-    val channel: String = "",
-    val weight: Int = 1
+    @SerialName("staff_progress")
+    val staffProgress: Map<String, Int> = emptyMap()
 )
 
 @Serializable
 data class PriorityInfo(
     @SerialName("action_number") val actionNumber: String,
     val priority: String
+)
+
+@Serializable
+data class AssignedBy(
+    @SerialName("action_number") val actionNumber: String,
+    @SerialName("assigned_by_id") val assignedById: String,
+    @SerialName("assigned_by_name") val assignedByName: String
 )
 
 @Serializable
