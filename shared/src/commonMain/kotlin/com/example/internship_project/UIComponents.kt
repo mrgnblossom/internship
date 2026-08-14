@@ -673,6 +673,7 @@ fun FileViewerScreen(
     attachment: Attachment,
     content: String?,
     imageBytes: ByteArray?,
+    isLoading: Boolean,
     onBack: () -> Unit,
     onOpenExternal: () -> Unit
 ) {
@@ -693,8 +694,9 @@ fun FileViewerScreen(
                     Text(attachment.fileName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         when {
+                            isLoading -> "Generating Preview..."
                             content != null -> "Internal View (Text)"
-                            imageBytes != null -> "Internal View (Image)"
+                            imageBytes != null -> "Internal View (Image/PDF)"
                             else -> "Binary File"
                         },
                         style = MaterialTheme.typography.labelSmall
@@ -706,40 +708,44 @@ fun FileViewerScreen(
             }
         }
         
-        Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            when {
-                content != null -> {
-                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                        Text(
-                            text = content,
-                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                            color = DarkBlueGray
-                        )
+        Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+            if (isLoading) {
+                CircularProgressIndicator(color = MutedBlue)
+            } else {
+                when {
+                    content != null -> {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            Text(
+                                text = content,
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                                color = DarkBlueGray
+                            )
+                        }
                     }
-                }
-                imageBytes != null -> {
-                    val bitmap = remember(imageBytes) { imageBytes.decodeToImageBitmap() }
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = attachment.fileName,
-                            modifier = Modifier.fillMaxSize().padding(8.dp),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Fit
-                        )
+                    imageBytes != null -> {
+                        val bitmap = remember(imageBytes) { imageBytes.decodeToImageBitmap() }
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Image(
+                                bitmap = bitmap,
+                                contentDescription = attachment.fileName,
+                                modifier = Modifier.fillMaxSize().padding(8.dp),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                            )
+                        }
                     }
-                }
-                else -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(Icons.Default.Info, null, modifier = Modifier.size(64.dp), tint = Color.LightGray)
-                        Spacer(Modifier.height(16.dp))
-                        Text("Preview not available for this file type", color = Color.Gray)
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = onOpenExternal, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue)) {
-                            Text("Open Externally")
+                    else -> {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(Icons.Default.Info, null, modifier = Modifier.size(64.dp), tint = Color.LightGray)
+                            Spacer(Modifier.height(16.dp))
+                            Text("Preview not available for this file type", color = Color.Gray)
+                            Spacer(Modifier.height(16.dp))
+                            Button(onClick = onOpenExternal, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue)) {
+                                Text("Open Externally")
+                            }
                         }
                     }
                 }

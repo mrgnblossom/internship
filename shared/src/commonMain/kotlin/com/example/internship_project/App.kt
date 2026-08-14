@@ -219,44 +219,45 @@ fun App() {
                                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                                 Text(
                                                     text = if (viewModel.activities.isEmpty()) stringResource(Res.string.no_actions_found) else stringResource(Res.string.no_matches_found),
-                                                    style = MaterialTheme.typography.bodyLarge)
-                                        }
-                                    } else {
-                                        LazyColumn(
-                                            state = listState,
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            itemsIndexed(
-                                                items = filteredActivities,
-                                                key = { _, activity -> activity.actionNumber }
-                                            ) { _, activity ->
-                                                ActivityItem(
-                                                    activity = activity,
-                                                    users = viewModel.userCredentials,
-                                                    isExpanded = viewModel.expandedActionId == activity.actionNumber,
-                                                    currentUser = viewModel.currentUser,
-                                                    onToggleExpansion = { viewModel.toggleExpansion(activity.actionNumber) },
-                                                    onEdit = { act: Activity ->
-                                                        viewModel.editingActivity = act
-                                                        viewModel.currentScreen = Screen.ActivityForm
-                                                    },
-                                                    onDelete = { act: Activity -> viewModel.deleteActivity(act.actionNumber) },
-                                                    onAddAttachment = { id: String ->
-                                                        viewModel.pickAndAddAttachment(id)
-                                                    },
-                                                    onDeleteAttachment = { id: String -> viewModel.deleteAttachment(id) },
-                                                    onOpenAttachment = { att -> viewModel.openAttachment(att) },
-                                                    onUpdateStaffProgress = { staff, progress ->
-                                                        viewModel.updateStaffProgress(activity.actionNumber, staff, progress)
-                                                    }
+                                                    style = MaterialTheme.typography.bodyLarge
                                                 )
+                                            }
+                                        } else {
+                                            LazyColumn(
+                                                state = listState,
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                itemsIndexed(
+                                                    items = filteredActivities,
+                                                    key = { _, activity -> activity.actionNumber }
+                                                ) { _, activity ->
+                                                    ActivityItem(
+                                                        activity = activity,
+                                                        users = viewModel.userCredentials,
+                                                        isExpanded = viewModel.expandedActionId == activity.actionNumber,
+                                                        currentUser = viewModel.currentUser,
+                                                        onToggleExpansion = { viewModel.toggleExpansion(activity.actionNumber) },
+                                                        onEdit = { act: Activity ->
+                                                            viewModel.editingActivity = act
+                                                            viewModel.currentScreen = Screen.ActivityForm
+                                                        },
+                                                        onDelete = { act: Activity -> viewModel.deleteActivity(act.actionNumber) },
+                                                        onAddAttachment = { id: String ->
+                                                            viewModel.pickAndAddAttachment(id)
+                                                        },
+                                                        onDeleteAttachment = { id: String -> viewModel.deleteAttachment(id) },
+                                                        onOpenAttachment = { att -> viewModel.openAttachment(att) },
+                                                        onUpdateStaffProgress = { staff, progress ->
+                                                            viewModel.updateStaffProgress(activity.actionNumber, staff, progress)
+                                                        }
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
 
                                 // 2. HOVER TRIGGER AREA (Left edge)
                                 Box(
@@ -507,8 +508,9 @@ fun App() {
                                     attachment = attachment,
                                     content = content,
                                     imageBytes = imageBytes,
+                                    isLoading = viewModel.isLoading,
                                     onBack = { 
-                                        viewModel.currentScreen = Screen.Dashboard
+                                        viewModel.currentScreen = Screen.Attachments
                                         viewModel.viewingAttachment = null
                                         viewModel.viewingFileContent = null
                                         viewModel.viewingFileBytes = null

@@ -8,6 +8,7 @@ interface Platform {
     fun openFile(path: String)
     fun readTextFile(path: String): String?
     fun readFileBytes(path: String): ByteArray?
+    fun renderPreview(path: String): ByteArray?
 }
 
 data class SelectedFile(

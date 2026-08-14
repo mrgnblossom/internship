@@ -302,25 +302,33 @@ class AppViewModel(
     fun openAttachment(attachment: Attachment) {
         if (attachment.filePath.isNotBlank()) {
             viewingAttachment = attachment
-            val extension = attachment.fileName.substringAfterLast(".", "").lowercase()
-            val textExtensions = listOf("txt", "csv", "log", "json", "xml", "kt", "java", "md", "sql", "yaml", "yml")
-            val imageExtensions = listOf("jpg", "jpeg", "png", "gif", "bmp", "webp")
-            
-            when {
-                textExtensions.contains(extension) -> {
-                    viewingFileContent = getPlatform().readTextFile(attachment.filePath)
-                    viewingFileBytes = null
-                }
-                imageExtensions.contains(extension) -> {
-                    viewingFileBytes = getPlatform().readFileBytes(attachment.filePath)
-                    viewingFileContent = null
-                }
-                else -> {
-                    viewingFileContent = null
-                    viewingFileBytes = null
+            scope.launch {
+                isLoading = true
+                try {
+                    val extension = attachment.fileName.substringAfterLast(".", "").lowercase()
+                    val textExtensions = listOf("txt", "csv", "log", "json", "xml", "kt", "java", "md", "sql", "yaml", "yml")
+                    
+                    // Try to render a preview (supports Images, PDF, HEIC on macOS)
+                    val previewBytes = getPlatform().renderPreview(attachment.filePath)
+                    
+                    if (previewBytes != null) {
+                        viewingFileBytes = previewBytes
+                        viewingFileContent = null
+                    } else if (textExtensions.contains(extension)) {
+                        viewingFileContent = getPlatform().readTextFile(attachment.filePath)
+                        viewingFileBytes = null
+                    } else {
+                        viewingFileContent = null
+                        viewingFileBytes = null
+                    }
+                    currentScreen = Screen.FileViewer
+                } catch (e: Exception) {
+                    println("Error loading attachment: ${e.message}")
+                    viewingFileContent = "Error: Could not load file."
+                } finally {
+                    isLoading = false
                 }
             }
-            currentScreen = Screen.FileViewer
         }
     }
     
@@ -356,7 +364,7 @@ class AppViewModel(
         val scopeFiltered = getScopeFilteredActivities()
 
         return scopeFiltered.filter { activity ->
-            // Case-Insensitive & Symbol-Insensitive ID match logic
+            // Case-Insensitive \u0026 Symbol-Insensitive ID match logic
             // If user provides a query that matches the Action ID (normalized),
             // we display it regardless of current Status or Date filters.
             val normalizedId = Utils.normalizeId(activity.actionNumber)
@@ -397,7 +405,7 @@ class AppViewModel(
         val normalizedQuery = Utils.normalizeId(rawQuery)
         
         return activities.filter { activity ->
-            // Case-Insensitive & Symbol-Insensitive ID match logic
+            // Case-Insensitive \u0026 Symbol-Insensitive ID match logic
             val normalizedId = Utils.normalizeId(activity.actionNumber)
             val isIdMatch = normalizedQuery.isNotEmpty() && normalizedId.contains(normalizedQuery)
             
