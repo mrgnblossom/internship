@@ -1,7 +1,6 @@
 package com.example.internship_project
 
 import io.ktor.client.*
-import io.ktor.client.call.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
@@ -41,11 +40,22 @@ class ApiService {
     private val priorityUrl = "http://$host:$port/priority"
     private val attachmentsUrl = "http://$host:$port/attachments"
     private val assignedByUrl = "http://$host:$port/assigned_by"
+    private val priorityValuesUrl = "http://$host:$port/priority_values"
+    private val historyUrl = "http://$host:$port/action_history"
+
+    suspend fun getPriorityValues(): List<PriorityValue> {
+        return try {
+            val response = client.get(priorityValuesUrl)
+            json.decodeFromString<List<PriorityValue>>(response.bodyAsText())
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 
     suspend fun getActivities(): List<Activity> {
         val response = try {
             client.get(baseUrl)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             throw Exception("Connection failed: Is Mockoon running on port 3001?")
         }
         
@@ -57,16 +67,20 @@ class ApiService {
         }
 
         return try {
-            val element = json.parseToJsonElement(bodyString)
-            when {
-                element is JsonObject && element.containsKey("action") -> {
-                    json.decodeFromJsonElement<List<Activity>>(element["action"]!!)
+            when (val element = json.parseToJsonElement(bodyString)) {
+                is JsonObject -> {
+                    when {
+                        element.containsKey("action") -> {
+                            json.decodeFromJsonElement<List<Activity>>(element["action"]!!)
+                        }
+                        element.containsKey("action_number") -> {
+                            listOf(json.decodeFromJsonElement<Activity>(element))
+                        }
+                        else -> emptyList()
+                    }
                 }
-                element is JsonArray -> {
+                is JsonArray -> {
                     json.decodeFromJsonElement<List<Activity>>(element)
-                }
-                element is JsonObject && element.containsKey("action_number") -> {
-                    listOf(json.decodeFromJsonElement<Activity>(element))
                 }
                 else -> emptyList()
             }
@@ -76,7 +90,7 @@ class ApiService {
     }
 
     suspend fun getPriorities(): List<PriorityInfo> {
-        val response = try { client.get(priorityUrl) } catch (e: Exception) { return emptyList() }
+        val response = try { client.get(priorityUrl) } catch (_: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
 
@@ -87,13 +101,13 @@ class ApiService {
             } else {
                 emptyList()
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
 
     suspend fun getAssignedBy(): List<AssignedBy> {
-        val response = try { client.get(assignedByUrl) } catch (e: Exception) { return emptyList() }
+        val response = try { client.get(assignedByUrl) } catch (_: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
 
@@ -104,146 +118,175 @@ class ApiService {
             } else {
                 emptyList()
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
 
-    suspend fun getStaff(): List<String> {
-        val response = try { client.get(staffUrl) } catch (e: Exception) { return emptyList() }
+    suspend fun getStaff(): List<Staff> {
+        val response = try { client.get(staffUrl) } catch (_: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
 
         return try {
-            val element = json.parseToJsonElement(bodyString)
-            if (element is JsonObject && element.containsKey("staff")) {
-                json.decodeFromJsonElement<List<String>>(element["staff"]!!)
-            } else if (element is JsonArray) {
-                json.decodeFromJsonElement<List<String>>(element)
-            } else {
-                emptyList()
+            when (val element = json.parseToJsonElement(bodyString)) {
+                is JsonObject -> {
+                    if (element.containsKey("staff")) {
+                        json.decodeFromJsonElement<List<Staff>>(element["staff"]!!)
+                    } else {
+                        emptyList()
+                    }
+                }
+                is JsonArray -> {
+                    json.decodeFromJsonElement<List<Staff>>(element)
+                }
+                else -> emptyList()
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
 
     suspend fun getStatusList(): List<String> {
-        val response = try { client.get(statusUrl) } catch (e: Exception) { return emptyList() }
+        val response = try { client.get(statusUrl) } catch (_: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
 
         return try {
-            val element = json.parseToJsonElement(bodyString)
-            if (element is JsonObject && element.containsKey("status")) {
-                json.decodeFromJsonElement<List<String>>(element["status"]!!)
-            } else if (element is JsonArray) {
-                json.decodeFromJsonElement<List<String>>(element)
-            } else {
-                emptyList()
+            when (val element = json.parseToJsonElement(bodyString)) {
+                is JsonObject -> {
+                    if (element.containsKey("status")) {
+                        json.decodeFromJsonElement<List<String>>(element["status"]!!)
+                    } else {
+                        emptyList()
+                    }
+                }
+                is JsonArray -> {
+                    json.decodeFromJsonElement<List<String>>(element)
+                }
+                else -> emptyList()
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
 
-    suspend fun getChannels(): List<String> {
-        return getChannelsFull().map { it.name }
-    }
-
     suspend fun getChannelsFull(): List<Channel> {
-        val response = try { client.get(channelsUrl) } catch (e: Exception) { return emptyList() }
+        val response = try { client.get(channelsUrl) } catch (_: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
 
         return try {
-            val element = json.parseToJsonElement(bodyString)
-            if (element is JsonObject && element.containsKey("channels")) {
-                json.decodeFromJsonElement<List<Channel>>(element["channels"]!!)
-            } else if (element is JsonArray) {
-                json.decodeFromJsonElement<List<Channel>>(element)
-            } else {
-                emptyList()
+            when (val element = json.parseToJsonElement(bodyString)) {
+                is JsonObject -> {
+                    if (element.containsKey("channels")) {
+                        json.decodeFromJsonElement<List<Channel>>(element["channels"]!!)
+                    } else {
+                        emptyList()
+                    }
+                }
+                is JsonArray -> {
+                    json.decodeFromJsonElement<List<Channel>>(element)
+                }
+                else -> emptyList()
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
 
     suspend fun getSubChannels(): List<SubChannel> {
-        val response = try { client.get(subChannelsUrl) } catch (e: Exception) { return emptyList() }
+        val response = try { client.get(subChannelsUrl) } catch (_: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
 
         return try {
-            val element = json.parseToJsonElement(bodyString)
-            if (element is JsonObject && element.containsKey("sub_channels")) {
-                json.decodeFromJsonElement<List<SubChannel>>(element["sub_channels"]!!)
-            } else if (element is JsonArray) {
-                json.decodeFromJsonElement<List<SubChannel>>(element)
-            } else {
-                emptyList()
+            when (val element = json.parseToJsonElement(bodyString)) {
+                is JsonObject -> {
+                    if (element.containsKey("sub_channels")) {
+                        json.decodeFromJsonElement<List<SubChannel>>(element["sub_channels"]!!)
+                    } else {
+                        emptyList()
+                    }
+                }
+                is JsonArray -> {
+                    json.decodeFromJsonElement<List<SubChannel>>(element)
+                }
+                else -> emptyList()
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
 
     suspend fun getCategories(): List<Category> {
-        val response = try { client.get(categoriesUrl) } catch (e: Exception) { return emptyList() }
+        val response = try { client.get(categoriesUrl) } catch (_: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
 
         return try {
-            val element = json.parseToJsonElement(bodyString)
-            if (element is JsonObject && element.containsKey("categories")) {
-                json.decodeFromJsonElement<List<Category>>(element["categories"]!!)
-            } else if (element is JsonArray) {
-                json.decodeFromJsonElement<List<Category>>(element)
-            } else {
-                emptyList()
+            when (val element = json.parseToJsonElement(bodyString)) {
+                is JsonObject -> {
+                    if (element.containsKey("categories")) {
+                        json.decodeFromJsonElement<List<Category>>(element["categories"]!!)
+                    } else {
+                        emptyList()
+                    }
+                }
+                is JsonArray -> {
+                    json.decodeFromJsonElement<List<Category>>(element)
+                }
+                else -> emptyList()
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
 
     suspend fun getSubCategories(): List<SubCategory> {
-        val response = try { client.get(subCategoriesUrl) } catch (e: Exception) { return emptyList() }
+        val response = try { client.get(subCategoriesUrl) } catch (_: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
 
         return try {
-            val element = json.parseToJsonElement(bodyString)
-            if (element is JsonObject && element.containsKey("sub_categories")) {
-                json.decodeFromJsonElement<List<SubCategory>>(element["sub_categories"]!!)
-            } else if (element is JsonArray) {
-                json.decodeFromJsonElement<List<SubCategory>>(element)
-            } else {
-                emptyList()
+            when (val element = json.parseToJsonElement(bodyString)) {
+                is JsonObject -> {
+                    if (element.containsKey("sub_categories")) {
+                        json.decodeFromJsonElement<List<SubCategory>>(element["sub_categories"]!!)
+                    } else {
+                        emptyList()
+                    }
+                }
+                is JsonArray -> {
+                    json.decodeFromJsonElement<List<SubCategory>>(element)
+                }
+                else -> emptyList()
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
 
     suspend fun getUsers(): List<User> {
-        val response = try { client.get(credentialsUrl) } catch (e: Exception) { return emptyList() }
+        val response = try { client.get(credentialsUrl) } catch (_: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
 
         return try {
-            val element = json.parseToJsonElement(bodyString)
-            when {
-                element is JsonObject && element.containsKey("credentials") -> {
-                    json.decodeFromJsonElement<List<User>>(element["credentials"]!!)
+            when (val element = json.parseToJsonElement(bodyString)) {
+                is JsonObject -> {
+                    if (element.containsKey("credentials")) {
+                        json.decodeFromJsonElement<List<User>>(element["credentials"]!!)
+                    } else {
+                        emptyList()
+                    }
                 }
-                element is JsonArray -> {
+                is JsonArray -> {
                     json.decodeFromJsonElement<List<User>>(element)
                 }
                 else -> emptyList()
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
@@ -251,7 +294,7 @@ class ApiService {
     suspend fun getAttachments(): List<Attachment> {
         val response = try {
             client.get(attachmentsUrl)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             return emptyList()
         }
 
@@ -259,17 +302,14 @@ class ApiService {
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
 
         return try {
-            val element = json.parseToJsonElement(bodyString)
-            // Use the flexible serializer to handle camelCase/snake_case and single objects
-            when {
-                element is JsonArray -> {
+            when (val element = json.parseToJsonElement(bodyString)) {
+                is JsonArray -> {
                     json.decodeFromJsonElement(FlexibleAttachmentListSerializer, element)
                 }
-                element is JsonObject -> {
+                is JsonObject -> {
                     if (element.containsKey("attachments")) {
                         json.decodeFromJsonElement(FlexibleAttachmentListSerializer, element["attachments"]!!)
                     } else {
-                        // Decode as a single-element list using the flexible list serializer
                         json.decodeFromJsonElement(FlexibleAttachmentListSerializer, element)
                     }
                 }
@@ -277,6 +317,27 @@ class ApiService {
             }
         } catch (e: Exception) {
             println("Decoding Error in getAttachments: ${e.message}")
+            emptyList()
+        }
+    }
+
+    suspend fun getActionHistory(actionNumber: String?): List<ActionHistory> {
+        val response = try {
+            client.get(historyUrl) {
+                if (actionNumber != null) {
+                    val numericId = actionNumber.replace("ACT-", "").trim()
+                    parameter("action_id", numericId)
+                }
+            }
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
+
+        return try {
+            json.decodeFromString<List<ActionHistory>>(bodyString)
+        } catch (_: Exception) {
             emptyList()
         }
     }

@@ -1,6 +1,7 @@
 package com.example.internship_project
 
 import androidx.compose.animation.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import internship_project.shared.generated.resources.*
 import kotlinx.coroutines.launch
@@ -81,6 +82,7 @@ fun App() {
                                             Screen.Dashboard -> stringResource(Res.string.app_name)
                                             Screen.ActivityForm -> if (viewModel.editingActivity == null) stringResource(Res.string.new_action_plan) else stringResource(Res.string.modify_action_profile)
                                             Screen.Attachments -> "File Repository"
+                                            Screen.ActionHistory -> if (viewModel.selectedHistoryActionId != null) "Action History" else "Audit Trail"
                                             else -> stringResource(Res.string.app_name)
                                         }, 
                                         fontWeight = FontWeight.ExtraBold,
@@ -94,7 +96,7 @@ fun App() {
                                 }
                             },
                             navigationIcon = {
-                                if (viewModel.currentScreen == Screen.ActivityForm || viewModel.currentScreen == Screen.Attachments) {
+                                if (viewModel.currentScreen == Screen.ActivityForm || viewModel.currentScreen == Screen.Attachments || viewModel.currentScreen == Screen.ActionHistory) {
                                     IconButton(onClick = { viewModel.currentScreen = Screen.Dashboard }) {
                                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back))
                                     }
@@ -147,7 +149,6 @@ fun App() {
                             }
 
                             Box(modifier = Modifier.fillMaxSize()) {
-                                // 1. MAIN CONTENT
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     ActivityDashboard(
                                         activities = viewModel.getScopeFilteredActivities(), 
@@ -202,11 +203,18 @@ fun App() {
                                             .filter { sub -> viewModel.selectedCategory == "All" || viewModel.categoryList.find { it.name == viewModel.selectedCategory }?.id == sub.categoryId }
                                             .map { it.name },
                                         statusOptions = listOf(stringResource(Res.string.filter_all), stringResource(Res.string.filter_overdue), stringResource(Res.string.filter_due_today), stringResource(Res.string.filter_urgent)) + viewModel.statusList.ifEmpty { listOf(stringResource(Res.string.status_assigned), stringResource(Res.string.status_in_progress), stringResource(Res.string.status_finished)) },
-                                        staffOptions = listOf(stringResource(Res.string.filter_all)) + viewModel.staffList,
+                                        staffOptions = listOf(stringResource(Res.string.filter_all)) + viewModel.staffList.map { it.name },
                                         onReset = { viewModel.resetFilters() },
                                         onExport = {
                                             val filtered = viewModel.getFilteredActivities()
-                                            val csvContent = Utils.convertToCSV(filtered, viewModel.userCredentials)
+                                            val csvContent = Utils.convertToCSV(
+                                                filtered, 
+                                                viewModel.userCredentials, 
+                                                viewModel.channelList, 
+                                                viewModel.subChannelList,
+                                                viewModel.categoryList,
+                                                viewModel.subCategoryList
+                                            )
                                             getPlatform().saveFile("exported_actions.csv", csvContent)
                                             scope.launch {
                                                 snackbarHostState.showSnackbar(exportInitiatedMsg)
@@ -236,14 +244,21 @@ fun App() {
                                                     ActivityItem(
                                                         activity = activity,
                                                         users = viewModel.userCredentials,
+                                                        staffList = viewModel.staffList,
+                                                        channelList = viewModel.channelList,
+                                                        subChannelList = viewModel.subChannelList,
+                                                        categoryList = viewModel.categoryList,
+                                                        subCategoryList = viewModel.subCategoryList,
                                                         isExpanded = viewModel.expandedActionId == activity.actionNumber,
                                                         currentUser = viewModel.currentUser,
+                                                        history = viewModel.historyCache[activity.actionNumber],
                                                         onToggleExpansion = { viewModel.toggleExpansion(activity.actionNumber) },
                                                         onEdit = { act: Activity ->
                                                             viewModel.editingActivity = act
                                                             viewModel.currentScreen = Screen.ActivityForm
                                                         },
                                                         onDelete = { act: Activity -> viewModel.deleteActivity(act.actionNumber) },
+                                                        onViewHistory = { id -> viewModel.viewHistory(id) },
                                                         onAddAttachment = { id: String ->
                                                             viewModel.pickAndAddAttachment(id)
                                                         },
@@ -259,7 +274,6 @@ fun App() {
                                     }
                                 }
 
-                                // 2. HOVER TRIGGER AREA (Left edge)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxHeight()
@@ -268,7 +282,6 @@ fun App() {
                                         .onPointerEvent(PointerEventType.Enter) { isSidebarVisible = true }
                                 )
 
-                                // 3. SIDEBAR OVERLAY
                                 AnimatedVisibility(
                                     visible = isSidebarVisible,
                                     enter = slideInHorizontally(initialOffsetX = { -it }),
@@ -281,199 +294,135 @@ fun App() {
                                             .onPointerEvent(PointerEventType.Exit) { isSidebarVisible = false },
                                         color = Color.White,
                                         shadowElevation = 8.dp,
-                                        tonalElevation = 4.dp
+                                        tonalElevation = 4.dp,
+                                        shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
                                     ) {
-                                        Column(modifier = Modifier.padding(24.dp)) {
-                                            // User Info Section
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(modifier = Modifier.size(56.dp).background(Color(0xFF5F7D95), CircleShape), contentAlignment = Alignment.Center) {
-                                                    Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(28.dp))
-                                                }
-                                                Spacer(Modifier.width(16.dp))
-                                                Column {
-                                                    Text(
-                                                        viewModel.currentUser?.name ?: "Guest User", 
-                                                        style = MaterialTheme.typography.titleMedium, 
-                                                        fontWeight = FontWeight.Bold, 
-                                                        color = Color(0xFF2C3E50)
-                                                    )
-                                                    Text(
-                                                        viewModel.currentUser?.role ?: "Limited Access", 
-                                                        style = MaterialTheme.typography.labelSmall, 
-                                                        color = Color.Gray
-                                                    )
-                                                }
-                                            }
-                                            
-                                            HorizontalDivider(Modifier.padding(vertical = 24.dp), color = Color(0xFFE0E6E9))
-                                            
-                                            // Actions Section
-                                            Text("ACTIONS", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = Color.Gray)
-                                            Spacer(Modifier.height(16.dp))
-                                            
-                                            // New Action Button
-                                            Button(
-                                                onClick = {
-                                                    viewModel.editingActivity = null
-                                                    viewModel.currentScreen = Screen.ActivityForm
-                                                    isSidebarVisible = false
-                                                },
-                                                modifier = Modifier.fillMaxWidth().height(48.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5F7D95)),
-                                                shape = RoundedCornerShape(8.dp)
+                                        Row(modifier = Modifier.fillMaxSize()) {
+                                            Box(modifier = Modifier.fillMaxHeight().width(5.dp).background(Color(0xFF5F7D95)))
+
+                                            Column(
+                                                modifier = Modifier.fillMaxSize().padding(24.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
-                                                Icon(Icons.Default.Add, null)
-                                                Spacer(Modifier.width(8.dp))
-                                                Text("New Action Profile", fontWeight = FontWeight.Bold)
-                                            }
-                                            
-                                            Spacer(Modifier.height(12.dp))
-                                            
-                                            // Attachments Button
-                                            OutlinedButton(
-                                                onClick = {
-                                                    viewModel.currentScreen = Screen.Attachments
-                                                    isSidebarVisible = false
-                                                },
-                                                modifier = Modifier.fillMaxWidth().height(48.dp),
-                                                shape = RoundedCornerShape(8.dp),
-                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF5F7D95), containerColor = Color.White)
-                                            ) {
-                                                Icon(Icons.Default.Info, null)
-                                                Spacer(Modifier.width(8.dp))
-                                                Text("File Repository", fontWeight = FontWeight.Bold)
-                                            }
-                                            
-                                            Spacer(Modifier.height(32.dp))
-                                            
-                                            // My Actions Toggle
-                                            Text("PERSONAL", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = Color.Gray)
-                                            Spacer(Modifier.height(12.dp))
-                                            
-                                            val isGuest = viewModel.currentUser == null
-                                            Surface(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable(enabled = !isGuest) { 
-                                                        viewModel.showMyActionsOnly = !viewModel.showMyActionsOnly
-                                                        if (viewModel.showMyActionsOnly) {
-                                                            viewModel.resetFilters()
-                                                            viewModel.showMyActionsOnly = true
-                                                        }
-                                                    },
-                                                color = if (viewModel.showMyActionsOnly) Color(0xFF5F7D95).copy(alpha = 0.1f) else Color.Transparent,
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
+                                                Spacer(Modifier.height(48.dp))
+
+                                                Surface(
+                                                    modifier = Modifier.size(110.dp),
+                                                    shape = CircleShape,
+                                                    color = Color(0xFF5F7D95).copy(alpha = 0.8f),
+                                                    border = BorderStroke(1.dp, Color.Black)
                                                 ) {
-                                                    Icon(
-                                                        Icons.Default.Person, 
-                                                        null, 
-                                                        tint = if (viewModel.showMyActionsOnly) Color(0xFF5F7D95) else Color.Gray,
-                                                        modifier = Modifier.size(20.dp).graphicsLayer(alpha = if (isGuest) 0.5f else 1f)
-                                                    )
-                                                    Spacer(Modifier.width(12.dp))
-                                                    Text(
-                                                        "My Actions Only", 
-                                                        style = MaterialTheme.typography.bodyMedium, 
-                                                        color = if (viewModel.showMyActionsOnly) Color(0xFF5F7D95) else Color(0xFF2C3E50),
-                                                        fontWeight = if (viewModel.showMyActionsOnly) FontWeight.Bold else FontWeight.Medium,
-                                                        modifier = Modifier.graphicsLayer(alpha = if (isGuest) 0.5f else 1f)
-                                                    )
-                                                    Spacer(Modifier.weight(1f))
-                                                    if (!isGuest) {
-                                                        Switch(
-                                                            checked = viewModel.showMyActionsOnly,
-                                                            onCheckedChange = { 
-                                                                viewModel.showMyActionsOnly = it
-                                                                if (it) {
-                                                                    viewModel.resetFilters()
-                                                                    viewModel.showMyActionsOnly = true
-                                                                }
-                                                            },
-                                                            scale = 0.8f // Slightly smaller switch
-                                                        )
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(64.dp))
                                                     }
                                                 }
-                                            }
-                                            
-                                            Spacer(Modifier.height(8.dp))
-                                            
-                                            // Assigned By Me Toggle
-                                            Surface(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable(enabled = !isGuest) { 
-                                                        viewModel.showAssignedByMeOnly = !viewModel.showAssignedByMeOnly
-                                                        if (viewModel.showAssignedByMeOnly) {
-                                                            viewModel.resetFilters()
-                                                            viewModel.showAssignedByMeOnly = true
-                                                        }
-                                                    },
-                                                color = if (viewModel.showAssignedByMeOnly) Color(0xFF5F7D95).copy(alpha = 0.1f) else Color.Transparent,
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Icon(
-                                                        Icons.AutoMirrored.Filled.Send, 
-                                                        null, 
-                                                        tint = if (viewModel.showAssignedByMeOnly) Color(0xFF5F7D95) else Color.Gray,
-                                                        modifier = Modifier.size(20.dp).graphicsLayer(alpha = if (isGuest) 0.5f else 1f)
-                                                    )
-                                                    Spacer(Modifier.width(12.dp))
-                                                    Text(
-                                                        "Assigned By Me", 
-                                                        style = MaterialTheme.typography.bodyMedium, 
-                                                        color = if (viewModel.showAssignedByMeOnly) Color(0xFF5F7D95) else Color(0xFF2C3E50),
-                                                        fontWeight = if (viewModel.showAssignedByMeOnly) FontWeight.Bold else FontWeight.Medium,
-                                                        modifier = Modifier.graphicsLayer(alpha = if (isGuest) 0.5f else 1f)
-                                                    )
-                                                    Spacer(Modifier.weight(1f))
-                                                    if (!isGuest) {
-                                                        Switch(
-                                                            checked = viewModel.showAssignedByMeOnly,
-                                                            onCheckedChange = { 
-                                                                viewModel.showAssignedByMeOnly = it
-                                                                if (it) {
-                                                                    viewModel.resetFilters()
-                                                                    viewModel.showAssignedByMeOnly = true
-                                                                }
-                                                            },
-                                                            scale = 0.8f // Slightly smaller switch
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            
-                                            if (isGuest) {
+
+                                                Spacer(Modifier.height(20.dp))
+
                                                 Text(
-                                                    "Login to see your actions", 
-                                                    style = MaterialTheme.typography.labelSmall, 
-                                                    color = Color.Gray,
-                                                    modifier = Modifier.padding(start = 44.dp)
+                                                    viewModel.currentUser?.name ?: "Employee Name",
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF2C3E50),
+                                                    textAlign = TextAlign.Center
                                                 )
+                                                Text(
+                                                    viewModel.currentUser?.role ?: "Employee Position",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = Color.Gray,
+                                                    textAlign = TextAlign.Center
+                                                )
+
+                                                Spacer(Modifier.height(56.dp))
+
+                                                val pillButtonModifier = Modifier.fillMaxWidth(0.95f).height(46.dp)
+                                                val pillShape = CircleShape
+                                                val pillColors = ButtonDefaults.buttonColors(
+                                                    containerColor = Color(0xFF5F7D95),
+                                                    contentColor = Color.White
+                                                )
+                                                val pillBorder = BorderStroke(1.dp, Color.Black)
+
+                                                Button(
+                                                    onClick = { 
+                                                        viewModel.editingActivity = null
+                                                        viewModel.currentScreen = Screen.ActivityForm
+                                                        isSidebarVisible = false 
+                                                    },
+                                                    modifier = pillButtonModifier,
+                                                    colors = pillColors,
+                                                    shape = pillShape,
+                                                    border = pillBorder
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), 
+                                                        horizontalArrangement = Arrangement.SpaceBetween, 
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text("Add Action", style = MaterialTheme.typography.bodyMedium)
+                                                        Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
+                                                    }
+                                                }
+
+                                                Spacer(Modifier.height(14.dp))
+
+                                                Button(
+                                                    onClick = { 
+                                                        viewModel.currentScreen = Screen.Attachments
+                                                        isSidebarVisible = false 
+                                                    },
+                                                    modifier = pillButtonModifier,
+                                                    colors = pillColors,
+                                                    shape = pillShape,
+                                                    border = pillBorder
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), 
+                                                        horizontalArrangement = Arrangement.SpaceBetween, 
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text("File Repository", style = MaterialTheme.typography.bodyMedium)
+                                                        Icon(Icons.Default.Info, null, modifier = Modifier.size(18.dp))
+                                                    }
+                                                }
+
+                                                Spacer(Modifier.height(14.dp))
+
+                                                Button(
+                                                    onClick = { 
+                                                        viewModel.viewGlobalHistory()
+                                                        isSidebarVisible = false 
+                                                    },
+                                                    modifier = pillButtonModifier,
+                                                    colors = pillColors,
+                                                    shape = pillShape,
+                                                    border = pillBorder
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), 
+                                                        horizontalArrangement = Arrangement.SpaceBetween, 
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text("Action History", style = MaterialTheme.typography.bodyMedium)
+                                                        Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
+                                                    }
+                                                }
+
+                                                Spacer(Modifier.weight(1f))
+
+                                                Row(
+                                                    modifier = Modifier
+                                                        .clickable { viewModel.logout(); isSidebarVisible = false }
+                                                        .padding(vertical = 12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.Center
+                                                ) {
+                                                    Icon(Icons.AutoMirrored.Filled.ExitToApp, null, tint = Color(0xFF2C3E50), modifier = Modifier.size(22.dp))
+                                                    Spacer(Modifier.width(10.dp))
+                                                    Text("Log out", style = MaterialTheme.typography.bodyLarge, color = Color(0xFF2C3E50))
+                                                }
+                                                Spacer(Modifier.height(8.dp))
                                             }
-                                            
-                                            Spacer(Modifier.weight(1f))
-                                            
-                                            // Logout Section
-                                            TextButton(
-                                                onClick = { viewModel.logout(); isSidebarVisible = false },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFE74C3C))
-                                            ) {
-                                                Icon(if (viewModel.currentUser != null) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.AccountCircle, null)
-                                                Spacer(Modifier.width(12.dp))
-                                                Text(if (viewModel.currentUser != null) "Sign Out" else "Sign In", fontWeight = FontWeight.Bold)
-                                            }
-                                            
-                                            Spacer(Modifier.height(8.dp))
-                                            Text("Internal Dashboard v1.2", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
                                         }
                                     }
                                 }
@@ -499,6 +448,15 @@ fun App() {
                                 onDeleteAttachment = { id -> viewModel.deleteAttachment(id) }
                             )
                         }
+                        Screen.ActionHistory -> {
+                            ActionHistoryScreen(
+                                activities = viewModel.activities,
+                                historyCache = viewModel.historyCache,
+                                staffList = viewModel.staffList,
+                                selectedActionId = viewModel.selectedHistoryActionId,
+                                onBack = { viewModel.currentScreen = Screen.Dashboard }
+                            )
+                        }
                         Screen.FileViewer -> {
                             val attachment = viewModel.viewingAttachment
                             val content = viewModel.viewingFileContent
@@ -519,7 +477,7 @@ fun App() {
                                 )
                             }
                         }
-                        Screen.Login -> {}
+                        else -> {}
                     }
                 }
             }

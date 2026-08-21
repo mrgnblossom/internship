@@ -1,10 +1,8 @@
 package com.example.internship_project
 
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.*
 
@@ -13,7 +11,8 @@ enum class Screen {
     Dashboard,
     ActivityForm,
     Attachments,
-    FileViewer
+    FileViewer,
+    ActionHistory
 }
 
 /**
@@ -23,7 +22,7 @@ object FlexibleStringListSerializer : JsonTransformingSerializer<List<String>>(
     ListSerializer(String.serializer())
 ) {
     override fun transformDeserialize(element: JsonElement): JsonElement {
-        return if (element !is JsonArray) JsonArray(listOf(element)) else element
+        return element as? JsonArray ?: JsonArray(listOf(element))
     }
 }
 
@@ -66,7 +65,7 @@ object FlexibleAttachmentListSerializer : JsonTransformingSerializer<List<Attach
     ListSerializer(AttachmentSerializer)
 ) {
     override fun transformDeserialize(element: JsonElement): JsonElement {
-        return if (element !is JsonArray) JsonArray(listOf(element)) else element
+        return element as? JsonArray ?: JsonArray(listOf(element))
     }
 }
 
@@ -92,6 +91,12 @@ data class Attachment(
 )
 
 @Serializable
+data class Staff(
+    val id: String,
+    val name: String
+)
+
+@Serializable
 data class Activity(
     @SerialName("action_number")
     val actionNumber: String,
@@ -101,12 +106,12 @@ data class Activity(
     val assignedTo: List<String>, 
     
     val description: String,
-    val channel: String,
+    val channel: Int,
     @SerialName("sub_channel")
-    val subChannel: String,
-    val category: String,
+    val subChannel: Int,
+    val category: Int,
     @SerialName("sub_category")
-    val subCategory: String,
+    val subCategory: Int,
     @SerialName("sub_category_2")
     val subCategory2: String,
     @SerialName("completion_rate")
@@ -118,7 +123,7 @@ data class Activity(
     @SerialName("action_response")
     val actionResponse: String,
     
-    val priority: String = "Medium",
+    val priority: Int = 2,
     
     @SerialName("last_updated_by")
     val lastUpdatedBy: String = "",
@@ -133,12 +138,24 @@ data class Activity(
 
     @SerialName("staff_progress")
     val staffProgress: Map<String, Int> = emptyMap()
-)
+) {
+    /**
+     * Checks if a staff member is assigned to this activity.
+     */
+    fun isAssignedTo(staffId: String): Boolean {
+        return assignedTo.any { it.equals(staffId, ignoreCase = true) }
+    }
+
+    /**
+     * Checks if a specific Staff object is assigned to this activity.
+     */
+    fun isAssignedTo(staff: Staff): Boolean = isAssignedTo(staff.id)
+}
 
 @Serializable
 data class PriorityInfo(
     @SerialName("action_number") val actionNumber: String,
-    val priority: String
+    val priority: Int
 )
 
 @Serializable
@@ -152,10 +169,24 @@ data class AssignedBy(
 data class Channel(val id: Int, val name: String)
 
 @Serializable
-data class SubChannel(val id: Int, val channelId: Int, val name: String)
+data class SubChannel(val id: Int, @SerialName("channel_Id") val channelId: Int, val name: String)
 
 @Serializable
 data class Category(val id: Int, val name: String)
 
 @Serializable
 data class SubCategory(val id: Int, @SerialName("category_id") val categoryId: Int, val name: String)
+
+@Serializable
+data class PriorityValue(val id: Int, val name: String)
+
+@Serializable
+data class ActionHistory(
+    val id: Long,
+    @SerialName("action_id") val actionId: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("updated_by") val updatedBy: String,
+    @SerialName("completion_rate") val completionRate: Int
+)

@@ -10,7 +10,7 @@ class AppViewModel(
 ) {
     var activities by mutableStateOf<List<Activity>>(emptyList())
         private set
-    var staffList by mutableStateOf<List<String>>(emptyList())
+    var staffList by mutableStateOf<List<Staff>>(emptyList())
         private set
     var statusList by mutableStateOf<List<String>>(emptyList())
         private set
@@ -42,8 +42,9 @@ class AppViewModel(
     var viewingFileContent by mutableStateOf<String?>(null)
     var viewingFileBytes by mutableStateOf<ByteArray?>(null)
 
-    // Filter States
-    var searchQuery by mutableStateOf("")
+    // Filter States (Simplified, removing specialized Filter Screen states if not used on Dashboard)
+    var filterActionId by mutableStateOf("")
+    var filterCompletionRate by mutableStateOf("")
     var selectedStatus by mutableStateOf("All")
     var selectedStaff by mutableStateOf("All")
     var selectedPriority by mutableStateOf("All")
@@ -51,13 +52,16 @@ class AppViewModel(
     var selectedSubChannel by mutableStateOf("All")
     var selectedCategory by mutableStateOf("All")
     var selectedSubCategoryFilter by mutableStateOf("All")
+    var selectedSubCategory2Filter by mutableStateOf("")
+    var selectedStartDate by mutableStateOf<Long?>(null)
+    var selectedEndDate by mutableStateOf<Long?>(null)
+    var selectedAssignedBy by mutableStateOf("All")
+    
+    // Search query from the Dashboard Top Bar
+    var searchQuery by mutableStateOf("")
     
     // UI Preference States
     var showDashboardPercentages by mutableStateOf(false)
-    
-    // New Date Filtering State
-    var selectedStartDate by mutableStateOf<Long?>(null)
-    var selectedEndDate by mutableStateOf<Long?>(null)
     
     var showMyActionsOnly by mutableStateOf(false)
     var showAssignedByMeOnly by mutableStateOf(false)
@@ -66,6 +70,13 @@ class AppViewModel(
     // UI Persistence States
     var expandedActionId by mutableStateOf<String?>(null)
     var lastEditedActionId by mutableStateOf<String?>(null)
+
+    var priorityDefinitions by mutableStateOf<List<PriorityValue>>(emptyList())
+    
+    // Action History State
+    var historyCache by mutableStateOf<Map<String, List<ActionHistory>>>(emptyMap())
+        private set
+    var selectedHistoryActionId by mutableStateOf<String?>(null)
 
     init {
         fetchInitialData()
@@ -76,8 +87,9 @@ class AppViewModel(
             isLoading = true
             try {
                 userCredentials = apiService.getUsers()
+                priorityDefinitions = apiService.getPriorityValues()
             } catch (e: Exception) {
-                println("Failed to fetch credentials: ${e.message}")
+                println("Failed to fetch initial data: ${e.message}")
                 errorMessage = "Failed to connect to authentication server."
             } finally {
                 isLoading = false
@@ -85,10 +97,27 @@ class AppViewModel(
         }
     }
 
+    fun getPriorityName(id: Int): String {
+        return priorityDefinitions.find { it.id == id }?.name ?: Utils.getPriorityName(id)
+    }
+
+    private fun isPriorityMatch(activityPriority: Int, targetPriority: String): Boolean {
+        if (targetPriority == "All") return true
+        val name = getPriorityName(activityPriority).lowercase()
+        val target = targetPriority.lowercase()
+        
+        return if (target == "high" || target == "urgent") {
+            name == "high" || name == "urgent"
+        } else {
+            name == target
+        }
+    }
+
     fun refresh() {
         scope.launch {
             isLoading = true
             try {
+                val fetchedPriorityValues = apiService.getPriorityValues()
                 val fetchedActivities = apiService.getActivities()
                 val fetchedAttachments = apiService.getAttachments()
                 val fetchedStaff = apiService.getStaff()
@@ -100,6 +129,8 @@ class AppViewModel(
                 val fetchedPriorities = apiService.getPriorities()
                 val fetchedAssignedBy = apiService.getAssignedBy()
 
+                priorityDefinitions = fetchedPriorityValues
+
                 activities = fetchedActivities.map { activity ->
                     val matchingPriority = fetchedPriorities.find {
                         it.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
@@ -109,7 +140,7 @@ class AppViewModel(
                         it.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
                     }
 
-                    val nestedAttachments = activity.attachments ?: emptyList()
+                    val nestedAttachments = activity.attachments
                     val standaloneMatch = fetchedAttachments.filter { attachment ->
                         attachment.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
                     }
@@ -126,6 +157,7 @@ class AppViewModel(
                         assignedByName = matchingAssignedBy?.assignedByName ?: activity.assignedByName
                     )
                 }
+
                 staffList = fetchedStaff
                 statusList = fetchedStatus
                 channelList = fetchedChannels
@@ -152,6 +184,7 @@ class AppViewModel(
         showMyActionsOnly = false
         showAssignedByMeOnly = false
         currentScreen = Screen.Login
+        resetFilters()
         fetchInitialData()
     }
 
@@ -162,13 +195,12 @@ class AppViewModel(
                     lastUpdatedBy = currentUser?.staffId ?: "Unknown"
                 )
 
-                // Sync staff progress map with assigned staff list
                 val currentProgress = (editingActivity?.staffProgress ?: emptyMap()).toMutableMap()
                 val keysToRemove = currentProgress.keys.filter { it !in finalActivity.assignedTo }
                 keysToRemove.forEach { currentProgress.remove(it) }
-                finalActivity.assignedTo.forEach { staff ->
-                    if (staff !in currentProgress) {
-                        currentProgress[staff] = 0 // Initialize new staff with 0% contribution
+                finalActivity.assignedTo.forEach { staffId ->
+                    if (staffId !in currentProgress) {
+                        currentProgress[staffId] = 0
                     }
                 }
                 
@@ -204,18 +236,18 @@ class AppViewModel(
                 lastEditedActionId = actionId
                 refresh()
                 currentScreen = Screen.Dashboard
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 refresh()
             }
         }
     }
 
-    fun updateStaffProgress(actionNumber: String, staffName: String, progress: Int) {
+    fun updateStaffProgress(actionNumber: String, staffId: String, progress: Int) {
         scope.launch {
             try {
                 val activity = activities.find { it.actionNumber == actionNumber } ?: return@launch
                 val updatedProgressMap = activity.staffProgress.toMutableMap()
-                updatedProgressMap[staffName] = progress.coerceIn(0, 100)
+                updatedProgressMap[staffId] = progress.coerceIn(0, 100)
                 
                 val avgProgress = if (updatedProgressMap.isNotEmpty()) {
                     updatedProgressMap.values.sum().toFloat() / updatedProgressMap.size
@@ -232,7 +264,7 @@ class AppViewModel(
                 
                 apiService.updateActivity(updatedActivity)
                 refresh()
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 refresh()
             }
         }
@@ -244,7 +276,7 @@ class AppViewModel(
                 apiService.deleteActivity(actionNumber)
                 if (expandedActionId == actionNumber) expandedActionId = null
                 refresh()
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 refresh()
             }
         }
@@ -293,7 +325,7 @@ class AppViewModel(
                 sessionAttachments.removeAll { it.attachmentId == attachmentId }
                 apiService.deleteAttachment(attachmentId)
                 refresh()
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 refresh()
             }
         }
@@ -307,8 +339,6 @@ class AppViewModel(
                 try {
                     val extension = attachment.fileName.substringAfterLast(".", "").lowercase()
                     val textExtensions = listOf("txt", "csv", "log", "json", "xml", "kt", "java", "md", "sql", "yaml", "yml")
-                    
-                    // Try to render a preview (supports Images, PDF, HEIC on macOS)
                     val previewBytes = getPlatform().renderPreview(attachment.filePath)
                     
                     if (previewBytes != null) {
@@ -339,7 +369,8 @@ class AppViewModel(
     }
 
     fun resetFilters() {
-        searchQuery = ""
+        filterActionId = ""
+        filterCompletionRate = ""
         selectedStatus = "All"
         selectedStaff = "All"
         selectedPriority = "All"
@@ -347,96 +378,146 @@ class AppViewModel(
         selectedSubChannel = "All"
         selectedCategory = "All"
         selectedSubCategoryFilter = "All"
+        selectedSubCategory2Filter = ""
         selectedStartDate = null
         selectedEndDate = null
+        selectedAssignedBy = "All"
+        
+        searchQuery = ""
         showMyActionsOnly = false
         showAssignedByMeOnly = false
         selectedSortOrder = "Lately Added"
     }
 
     fun toggleExpansion(actionNumber: String) {
-        expandedActionId = if (expandedActionId == actionNumber) null else actionNumber
+        val expanding = expandedActionId != actionNumber
+        expandedActionId = if (expanding) actionNumber else null
+        
+        if (expanding) {
+            fetchHistory(actionNumber)
+        }
+    }
+    
+    fun viewHistory(actionNumber: String) {
+        selectedHistoryActionId = actionNumber
+        currentScreen = Screen.ActionHistory
+        fetchHistory(actionNumber)
+    }
+
+    fun viewGlobalHistory() {
+        selectedHistoryActionId = null
+        currentScreen = Screen.ActionHistory
+        scope.launch {
+            try {
+                val history = apiService.getActionHistory(null)
+                historyCache = historyCache + ("GLOBAL" to history)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun fetchHistory(actionNumber: String) {
+        scope.launch {
+            try {
+                val history = apiService.getActionHistory(actionNumber)
+                val targetId = actionNumber.replace("ACT-", "").trim()
+                val filtered = history.filter { record ->
+                    val recordActionId = record.actionId.trim()
+                    recordActionId.equals(targetId, ignoreCase = true) || 
+                    recordActionId.equals(actionNumber.trim(), ignoreCase = true) ||
+                    recordActionId.replace("ACT-", "").equals(targetId, ignoreCase = true)
+                }.distinctBy { it.id }
+                
+                historyCache = historyCache + (actionNumber to filtered)
+            } catch (e: Exception) {
+                println("Failed to fetch history for $actionNumber: ${e.message}")
+            }
+        }
     }
 
     fun getFilteredActivities(): List<Activity> {
-        val rawQuery = searchQuery.trim()
-        val normalizedQuery = Utils.normalizeId(rawQuery)
-        val scopeFiltered = getScopeFilteredActivities()
-
-        return scopeFiltered.filter { activity ->
-            // Case-Insensitive \u0026 Symbol-Insensitive ID match logic
-            // If user provides a query that matches the Action ID (normalized),
-            // we display it regardless of current Status or Date filters.
+        val rawQueryFromDashboard = searchQuery.trim()
+        val normalizedDashboardQuery = Utils.normalizeId(rawQueryFromDashboard)
+        
+        return activities.filter { activity ->
             val normalizedId = Utils.normalizeId(activity.actionNumber)
-            val isIdMatch = normalizedQuery.isNotEmpty() && normalizedId.contains(normalizedQuery)
-            
-            if (isIdMatch) return@filter true
+            val isDashboardIdMatch = normalizedDashboardQuery.isNotEmpty() && normalizedId.contains(normalizedDashboardQuery)
+            val matchesDashboardSearch = rawQueryFromDashboard.isEmpty() || 
+                              activity.description.contains(rawQueryFromDashboard, ignoreCase = true) || 
+                              isDashboardIdMatch
 
-            // Date Filter
+            val matchesFilterActionId = filterActionId.isEmpty() || 
+                                       activity.actionNumber.contains(filterActionId, ignoreCase = true)
+            
+            val matchesCompletionRate = filterCompletionRate.isEmpty() || 
+                                       activity.completionRate.contains(filterCompletionRate)
+
+            val matchesPriority = isPriorityMatch(activity.priority, selectedPriority)
+
+            val matchesStatus = when (selectedStatus) {
+                "All" -> true
+                "Overdue" -> !listOf("finished", "cancelled").contains(activity.actionStatus.lowercase()) && Utils.isOverdue(activity.targetDate)
+                "Due Today" -> !listOf("finished", "cancelled").contains(activity.actionStatus.lowercase()) && Utils.isDueToday(activity.targetDate)
+                "Urgent" -> isPriorityMatch(activity.priority, "High")
+                else -> activity.actionStatus.equals(selectedStatus, ignoreCase = true)
+            }
+
+            val matchesStaff = selectedStaff == "All" || activity.assignedTo.any { id ->
+                val staffName = staffList.find { it.id == id }?.name ?: id
+                staffName.equals(selectedStaff, ignoreCase = true)
+            }
+            
+            val matchesAssignedBy = selectedAssignedBy == "All" || (
+                activity.assignedByName.equals(selectedAssignedBy, ignoreCase = true) ||
+                staffList.find { it.id == activity.assignedById }?.name.equals(selectedAssignedBy, ignoreCase = true)
+            )
+
+            val matchesChannel = if (selectedChannel == "All") true 
+                                 else channelList.find { it.name == selectedChannel }?.id == activity.channel
+            val matchesSubChannel = if (selectedSubChannel == "All") true
+                                    else subChannelList.find { it.name == selectedSubChannel }?.id == activity.subChannel
+            
+            val matchesCategory = if (selectedCategory == "All") true
+                                  else categoryList.find { it.name == selectedCategory }?.id == activity.category
+            val matchesSubCategory = if (selectedSubCategoryFilter == "All") true
+                                     else subCategoryList.find { it.name == selectedSubCategoryFilter }?.id == activity.subCategory
+            val matchesSubCategory2 = selectedSubCategory2Filter.isEmpty() || 
+                                      activity.subCategory2.contains(selectedSubCategory2Filter, ignoreCase = true)
+
             val dateMatches = if (selectedStartDate != null) {
                 val activityTime = Utils.getTimestamp(activity.targetDate) ?: 0L
                 val end = selectedEndDate ?: selectedStartDate!!
                 activityTime in selectedStartDate!!..end
             } else true
 
-            // Status Filter
-            val statusMatches = when (selectedStatus) {
-                "All" -> true
-                "Overdue" -> !listOf("finished", "cancelled").contains(activity.actionStatus.lowercase()) && Utils.isOverdue(activity.targetDate)
-                "Due Today" -> !listOf("finished", "cancelled").contains(activity.actionStatus.lowercase()) && Utils.isDueToday(activity.targetDate)
-                "Urgent" -> activity.priority == "High"
-                else -> activity.actionStatus.equals(selectedStatus, ignoreCase = true)
-            }
+            val matchesMyActions = !showMyActionsOnly || (currentUser != null && 
+                activity.isAssignedTo(currentUser!!.staffId)
+            )
+            val matchesAssignedByMe = !showAssignedByMeOnly || (currentUser != null && 
+                (activity.assignedById == currentUser?.staffId || activity.assignedByName.equals(currentUser?.name, ignoreCase = true))
+            )
 
-            dateMatches && statusMatches
+            matchesDashboardSearch && matchesFilterActionId && matchesCompletionRate && 
+            matchesPriority && matchesStatus && matchesStaff && matchesAssignedBy &&
+            matchesChannel && matchesSubChannel && matchesCategory && 
+            matchesSubCategory && matchesSubCategory2 && dateMatches &&
+            matchesMyActions && matchesAssignedByMe
+            
         }.sortedWith { a1, a2 ->
             val n1 = a1.actionNumber.substringAfter("ACT-").substringBefore("-").toIntOrNull() ?: 0
             val n2 = a2.actionNumber.substringAfter("ACT-").substringBefore("-").toIntOrNull() ?: 0
-            if (selectedSortOrder == "Lately Added") {
-                n2.compareTo(n1)
-            } else {
-                n1.compareTo(n2)
-            }
+            if (selectedSortOrder == "Lately Added") n2.compareTo(n1) else n1.compareTo(n2)
         }
     }
 
     fun getScopeFilteredActivities(): List<Activity> {
-        val rawQuery = searchQuery.trim()
-        val normalizedQuery = Utils.normalizeId(rawQuery)
-        
         return activities.filter { activity ->
-            // Case-Insensitive \u0026 Symbol-Insensitive ID match logic
-            val normalizedId = Utils.normalizeId(activity.actionNumber)
-            val isIdMatch = normalizedQuery.isNotEmpty() && normalizedId.contains(normalizedQuery)
-            
-            if (isIdMatch) {
-                // If it's an ID match, we show it, but still respect the 'My Actions Only' toggle if active.
-                val allowedByMyActions = !showMyActionsOnly || (currentUser != null && activity.assignedTo.any { it.equals(currentUser?.name, ignoreCase = true) })
-                val allowedByAssignedByMe = !showAssignedByMeOnly || (currentUser != null && (activity.assignedById == currentUser?.staffId || activity.assignedByName.equals(currentUser?.name, ignoreCase = true)))
-                
-                if (allowedByMyActions && allowedByAssignedByMe) return@filter true
+            val matchesStaff = selectedStaff == "All" || activity.assignedTo.any { id ->
+                val staffName = staffList.find { it.id == id }?.name ?: id
+                staffName.equals(selectedStaff, ignoreCase = true)
             }
-
-            val matchesSearch = rawQuery.isEmpty() || 
-                              activity.description.contains(rawQuery, ignoreCase = true) || 
-                              normalizedId.contains(normalizedQuery)
+            val matchesPriority = isPriorityMatch(activity.priority, selectedPriority)
             
-            val matchesStaff = showMyActionsOnly || selectedStaff == "All" || activity.assignedTo.any { it.equals(selectedStaff, ignoreCase = true) }
-            val matchesChannel = showMyActionsOnly || selectedChannel == "All" || activity.channel.equals(selectedChannel, ignoreCase = true)
-            val matchesSubChannel = showMyActionsOnly || selectedSubChannel == "All" || activity.subChannel.equals(selectedSubChannel, ignoreCase = true)
-            val matchesCategory = showMyActionsOnly || selectedCategory == "All" || activity.category.equals(selectedCategory, ignoreCase = true)
-            val matchesSubCategory = showMyActionsOnly || selectedSubCategoryFilter == "All" || activity.subCategory.equals(selectedSubCategoryFilter, ignoreCase = true)
-            val matchesPriority = selectedPriority == "All" || activity.priority == selectedPriority
-            
-            val matchesMyActions = !showMyActionsOnly || (currentUser != null && 
-                activity.assignedTo.any { it.equals(currentUser?.name, ignoreCase = true) }
-            )
-
-            val matchesAssignedByMe = !showAssignedByMeOnly || (currentUser != null && 
-                (activity.assignedById == currentUser?.staffId || activity.assignedByName.equals(currentUser?.name, ignoreCase = true))
-            )
-            
-            matchesSearch && matchesStaff && matchesChannel && matchesSubChannel && matchesCategory && matchesSubCategory && matchesPriority && matchesMyActions && matchesAssignedByMe
+            matchesStaff && matchesPriority
         }
     }
 }

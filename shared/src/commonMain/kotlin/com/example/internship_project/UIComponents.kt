@@ -2,6 +2,7 @@ package com.example.internship_project
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,67 +53,128 @@ private val BorderGray = Color(0xFFE0E6E9)
 fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGuest: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
-        Card(
-            modifier = Modifier.width(400.dp).padding(16.dp),
-            shape = RoundedCornerShape(12.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White)
+    Row(modifier = Modifier.fillMaxSize().background(Color.White)) {
+        Box(
+            modifier = Modifier
+                .weight(1.8f)
+                .fillMaxHeight()
+                .background(BorderGray)
+        ) {
+            Text(
+                "Dashboard Login",
+                modifier = Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.Gray
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .background(Color.White)
         ) {
             Column(
-                modifier = Modifier.padding(32.dp),
+                modifier = Modifier
+                    .fillMaxWidth(0.85f)
+                    .align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.Center
             ) {
-                Icon(Icons.Default.Lock, null, modifier = Modifier.size(64.dp), tint = MutedBlue)
-                Text("Internal Action Dashboard", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, color = DarkBlueGray)
-                Text("Please sign in to continue", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = email, onValueChange = { email = it; error = null },
-                    label = { Text("Email Address") }, modifier = Modifier.fillMaxWidth(),
-                    singleLine = true, leadingIcon = { Icon(Icons.Default.Email, null, tint = MutedBlue) },
-                    shape = RoundedCornerShape(8.dp)
+                Text(
+                    "DashBoard Login",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Normal,
+                    color = Color.Black,
+                    textAlign = TextAlign.Center
                 )
+
+                Spacer(modifier = Modifier.height(60.dp))
+
+                val textFieldColors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = SoftGray,
+                    focusedContainerColor = SoftGray,
+                    unfocusedBorderColor = Color.Black,
+                    focusedBorderColor = Color.Black,
+                    cursorColor = Color.Black
+                )
+
                 OutlinedTextField(
-                    value = password, onValueChange = { password = it; error = null },
-                    label = { Text("Password") }, modifier = Modifier.fillMaxWidth(),
-                    singleLine = true, visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    leadingIcon = { Icon(Icons.Default.Lock, null, tint = MutedBlue) },
-                    trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(if (passwordVisible) Icons.Default.Info else Icons.Default.Lock, null)
+                    value = email,
+                    onValueChange = { email = it; error = null },
+                    placeholder = { 
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text("email", color = Color.Gray) 
                         }
                     },
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = textFieldColors,
+                    singleLine = true,
+                    textStyle = LocalTextStyle.current.copy(textAlign = TextAlign.Center)
                 )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it; error = null },
+                    placeholder = { 
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text("password", color = Color.Gray) 
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = textFieldColors,
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    textStyle = LocalTextStyle.current.copy(textAlign = TextAlign.Center)
+                )
+
                 if (error != null) {
-                    Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                    Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 12.dp))
                 }
-                if (users.isEmpty()) {
-                    Text("Fetching credentials...", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-                }
+
+                Spacer(modifier = Modifier.height(40.dp))
+
                 Button(
                     onClick = {
                         val trimmedEmail = email.trim()
                         val trimmedPass = password.trim()
-                        val user = users.find { 
-                            it.email.trim().equals(trimmedEmail, ignoreCase = true) && 
-                            it.password.trim() == trimmedPass 
+                        val user = users.find {
+                            it.email.trim().equals(trimmedEmail, ignoreCase = true) &&
+                            it.password.trim() == trimmedPass
                         }
                         if (user != null) onLoginSuccess(user) else error = "Invalid email or password"
                     },
-                    modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MutedBlue)
-                ) { Text("SIGN IN", fontWeight = FontWeight.Bold) }
+                    modifier = Modifier.wrapContentSize().height(40.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MutedBlue),
+                    contentPadding = PaddingValues(horizontal = 32.dp, vertical = 0.dp),
+                    border = BorderStroke(1.dp, Color.Black)
+                ) {
+                    Text("Login", fontWeight = FontWeight.Normal, color = Color.White)
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                HorizontalDivider(modifier = Modifier.fillMaxWidth(), thickness = 1.dp, color = BorderGray)
+                Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    "Proceed without credentials",
-                    modifier = Modifier.clickable { onProceedAsGuest() }.padding(8.dp),
-                    style = MaterialTheme.typography.bodyMedium.copy(color = MutedBlue, textDecoration = TextDecoration.Underline)
+                    "login without credentials",
+                    modifier = Modifier.clickable { onProceedAsGuest() },
+                    style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
+                    color = Color.Black
                 )
             }
         }
@@ -138,15 +199,15 @@ fun CircularHaloProgress(progress: Float, label: String, value: String, color: C
 
 @Composable
 fun ActivityDashboard(
-    activities: List<Activity>, 
-    statusList: List<String>, 
+    activities: List<Activity>,
+    statusList: List<String>,
     showPercentages: Boolean,
     onTogglePercentages: (Boolean) -> Unit,
     onStatusSelect: (String) -> Unit
 ) {
     val total = activities.size
     val displayStatusList = statusList.ifEmpty { listOf("assigned", "in progress", "finished", "cancelled") }
-    
+
     Surface(color = Color.White, modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 2f)) {
         Column {
             Row(
@@ -162,10 +223,10 @@ fun ActivityDashboard(
                     scale = 0.7f
                 )
             }
-            
+
             Row(
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 36.dp, top = 12.dp).fillMaxWidth(), 
-                horizontalArrangement = Arrangement.SpaceAround, 
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 36.dp, top = 12.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 displayStatusList.forEach { status ->
@@ -175,8 +236,10 @@ fun ActivityDashboard(
                     CircularHaloProgress(if (total > 0) count.toFloat() / total else 0f, status.uppercase(), displayValue, Utils.getStatusColor(status), { onStatusSelect(status) })
                 }
                 val overdueCount = activities.count { !listOf("finished", "cancelled").contains(it.actionStatus.lowercase()) && Utils.isOverdue(it.targetDate) }
-                val highPriorityCount = activities.count { it.priority == "High" && !listOf("finished", "cancelled").contains(it.actionStatus.lowercase()) }
-                
+                val highPriorityCount = activities.count {
+                    it.priority == 1 &&
+                            !listOf("finished", "cancelled").contains(it.actionStatus.lowercase())
+                }
                 if (overdueCount > 0) {
                     val percentage = (overdueCount * 100) / total.coerceAtLeast(1)
                     val displayValue = if (showPercentages) "$percentage%" else overdueCount.toString()
@@ -187,7 +250,7 @@ fun ActivityDashboard(
                     val displayValue = if (showPercentages) "$percentage%" else highPriorityCount.toString()
                     CircularHaloProgress(highPriorityCount.toFloat() / total.coerceAtLeast(1), "URGENT", displayValue, Color(0xFFE67E22), { onStatusSelect("Urgent") })
                 }
-                
+
                 VerticalDivider(modifier = Modifier.height(100.dp).padding(horizontal = 8.dp), color = BorderGray)
                 CircularHaloProgress(1f, "TOTAL", total.toString(), DarkBlueGray, { onStatusSelect("All") })
             }
@@ -197,13 +260,13 @@ fun ActivityDashboard(
 
 @Composable
 fun FilterBar(
-    searchQuery: String, 
-    onSearchChange: (String) -> Unit, 
-    selectedStatus: String, 
-    onStatusChange: (String) -> Unit, 
-    selectedStaff: String, 
-    onStaffChange: (String) -> Unit, 
-    selectedSortOrder: String, 
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    selectedStatus: String,
+    onStatusChange: (String) -> Unit,
+    selectedStaff: String,
+    onStaffChange: (String) -> Unit,
+    selectedSortOrder: String,
     onSortOrderChange: (String) -> Unit,
     startDate: Long?,
     endDate: Long?,
@@ -220,26 +283,45 @@ fun FilterBar(
     selectedSubCategory: String,
     onSubCategoryChange: (String) -> Unit,
     subCategoryOptions: List<String>,
-    statusOptions: List<String>, 
-    staffOptions: List<String>, 
+    statusOptions: List<String>,
+    staffOptions: List<String>,
     onReset: () -> Unit,
     onExport: () -> Unit
 ) {
+    var expanded by remember { mutableStateOf(false) }
+
     Surface(color = Color.White, modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 1f)) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
-                    value = searchQuery, onValueChange = onSearchChange, 
-                    modifier = Modifier.weight(1f).heightIn(min = 40.dp), 
+                    value = searchQuery, onValueChange = onSearchChange,
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp),
                     placeholder = { Text("Search by description or ID...", fontSize = 12.sp) },
                     leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(16.dp), tint = MutedBlue) },
-                    singleLine = true, shape = RoundedCornerShape(8.dp), 
+                    singleLine = true, shape = RoundedCornerShape(8.dp),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, focusedContainerColor = Color.White, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue),
                     textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
+
                 Button(
-                    onClick = onReset, 
+                    onClick = { expanded = !expanded },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (expanded) MutedBlue else MutedBlue.copy(alpha = 0.1f),
+                        contentColor = if (expanded) Color.White else MutedBlue
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.height(40.dp)
+                ) {
+                    Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.Settings, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Filters", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = onReset,
                     colors = ButtonDefaults.buttonColors(containerColor = MutedBlue.copy(alpha = 0.1f), contentColor = MutedBlue),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -251,7 +333,7 @@ fun FilterBar(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
-                    onClick = onExport, 
+                    onClick = onExport,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF27AE60).copy(alpha = 0.1f), contentColor = Color(0xFF27AE60)),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -262,19 +344,19 @@ fun FilterBar(
                     Text("Export", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
-            
+
             Spacer(modifier = Modifier.height(8.dp))
-            
+
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterDropdown("Status", selectedStatus, statusOptions, onStatusChange, Modifier.weight(1f))
                 FilterDropdown("Lead", selectedStaff, staffOptions, onStaffChange, Modifier.weight(1f))
-                
+
                 val dateText = remember(startDate, endDate) {
                     if (startDate == null) "All Time"
                     else if (endDate == null) Utils.formatDate(startDate)
                     else "${Utils.formatDate(startDate)} - ${Utils.formatDate(endDate)}"
                 }
-                
+
                 OutlinedTextField(
                     value = dateText,
                     onValueChange = {},
@@ -289,14 +371,17 @@ fun FilterBar(
 
                 FilterDropdown("Sort By", selectedSortOrder, listOf("Lately Added", "Firstly Added"), onSortOrderChange, Modifier.weight(1f))
             }
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterDropdown("Channel", selectedChannel, channelOptions, onChannelChange, Modifier.weight(1f))
-                FilterDropdown("Sub-Channel", selectedSubChannel, subChannelOptions, onSubChannelChange, Modifier.weight(1f))
-                FilterDropdown("Category", selectedCategory, categoryOptions, onCategoryChange, Modifier.weight(1f))
-                FilterDropdown("Sub-Category", selectedSubCategory, subCategoryOptions, onSubCategoryChange, Modifier.weight(1f))
+
+            AnimatedVisibility(visible = expanded) {
+                Column {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterDropdownSearchable("Channel", selectedChannel, channelOptions, onChannelChange, Modifier.weight(1f))
+                        FilterDropdownSearchable("Sub-Channel", selectedSubChannel, subChannelOptions, onSubChannelChange, Modifier.weight(1f))
+                        FilterDropdownSearchable("Category", selectedCategory, categoryOptions, onCategoryChange, Modifier.weight(1f))
+                        FilterDropdownSearchable("Sub-Category", selectedSubCategory, subCategoryOptions, onSubCategoryChange, Modifier.weight(1f))
+                    }
+                }
             }
         }
     }
@@ -313,7 +398,7 @@ fun PriorityFilterBar(selectedPriority: String, onPrioritySelect: (String) -> Un
                 val isSelected = selectedPriority == priority
                 val chipColor = when(priority) { "High" -> Color(0xFFE67E22); "Medium" -> MutedBlue; "Low" -> Color(0xFF95A5A6); else -> DarkBlueGray }
                 FilterChip(
-                    selected = isSelected, onClick = { onPrioritySelect(priority) }, 
+                    selected = isSelected, onClick = { onPrioritySelect(priority) },
                     label = { Text(priority, fontSize = 11.sp) },
                     leadingIcon = if (isSelected) { { Icon(Icons.Default.Check, null, modifier = Modifier.size(14.dp)) } } else null,
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = chipColor, selectedLabelColor = Color.White, selectedLeadingIconColor = Color.White, labelColor = chipColor),
@@ -331,16 +416,79 @@ fun FilterDropdown(label: String, selected: String, options: List<String>, onSel
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
         OutlinedTextField(
-            value = selected, onValueChange = {}, readOnly = true, 
+            value = selected, onValueChange = {}, readOnly = true,
             label = { Text(label, fontSize = 9.sp, color = MutedBlue) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }, 
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth().heightIn(min = 40.dp),
-            textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium), 
+            textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
             shape = RoundedCornerShape(8.dp),
             colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue)
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.background(Color.White)) {
             options.forEach { option -> DropdownMenuItem(text = { Text(option, fontSize = 12.sp) }, onClick = { onSelect(option); expanded = false }) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FilterDropdownSearchable(label: String, selected: String, options: List<String>, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    var expanded by remember { mutableStateOf(false) }
+    var searchText by remember { mutableStateOf("") }
+
+    val filteredOptions = remember(searchText, options) {
+        if (searchText.isBlank()) options
+        else options.filter { it.contains(searchText, ignoreCase = true) }
+    }
+
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
+        OutlinedTextField(
+            value = selected, onValueChange = {}, readOnly = true,
+            label = { Text(label, fontSize = 9.sp, color = MutedBlue) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth().heightIn(min = 40.dp),
+            textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+            shape = RoundedCornerShape(8.dp),
+            colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue)
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = {
+                expanded = false
+                searchText = ""
+            },
+            modifier = Modifier.background(Color.White).width(IntrinsicSize.Min)
+        ) {
+            OutlinedTextField(
+                value = searchText,
+                onValueChange = { searchText = it },
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth(),
+                placeholder = { Text("Search...", fontSize = 11.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(14.dp)) },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, focusedContainerColor = Color.White),
+                textStyle = LocalTextStyle.current.copy(fontSize = 11.sp)
+            )
+
+            HorizontalDivider(color = BorderGray.copy(alpha = 0.5f))
+
+            val scrollState = rememberScrollState()
+            Column(modifier = Modifier.heightIn(max = 200.dp).verticalScroll(scrollState)) {
+                if (filteredOptions.isEmpty()) {
+                    DropdownMenuItem(text = { Text("No results", fontSize = 11.sp, color = Color.Gray) }, onClick = {})
+                } else {
+                    filteredOptions.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option, fontSize = 11.sp) },
+                            onClick = {
+                                onSelect(option)
+                                expanded = false
+                                searchText = ""
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -370,14 +518,21 @@ fun SectionHeading(title: String) {
 
 @Composable
 fun ActivityItem(
-    activity: Activity, 
-    users: List<User>, 
-    isExpanded: Boolean, 
+    activity: Activity,
+    users: List<User>,
+    staffList: List<Staff>,
+    channelList: List<Channel>,
+    subChannelList: List<SubChannel>,
+    categoryList: List<Category>,
+    subCategoryList: List<SubCategory>,
+    isExpanded: Boolean,
     currentUser: User?,
-    onToggleExpansion: () -> Unit, 
-    onEdit: (Activity) -> Unit, 
-    onDelete: (Activity) -> Unit, 
-    onAddAttachment: (String) -> Unit, 
+    history: List<ActionHistory>?,
+    onToggleExpansion: () -> Unit,
+    onEdit: (Activity) -> Unit,
+    onDelete: (Activity) -> Unit,
+    onViewHistory: (String) -> Unit,
+    onAddAttachment: (String) -> Unit,
     onDeleteAttachment: (String) -> Unit,
     onOpenAttachment: (Attachment) -> Unit,
     onUpdateStaffProgress: (String, Int) -> Unit
@@ -386,10 +541,16 @@ fun ActivityItem(
     val statusColor = Utils.getStatusColor(activity.actionStatus)
     val isOverdueAction = remember(activity.targetDate, activity.actionStatus) { !listOf("finished", "cancelled").contains(activity.actionStatus.lowercase()) && Utils.isOverdue(activity.targetDate) }
     val isDueTodayAction = remember(activity.targetDate, activity.actionStatus) { !listOf("finished", "cancelled").contains(activity.actionStatus.lowercase()) && Utils.isDueToday(activity.targetDate) }
-    val priorityColor = when(activity.priority) { "High" -> Color(0xFFE67E22); "Low" -> Color(0xFF95A5A6); else -> MutedBlue }
+    val priorityColor = when(activity.priority) { 1 -> Color(0xFFE67E22); 3 -> Color(0xFF95A5A6); else -> MutedBlue }
 
     var editingStaff by remember { mutableStateOf<String?>(null) }
     var tempProgress by remember { mutableStateOf(0) }
+
+    val assignedToNames = remember(activity.assignedTo, staffList) {
+        activity.assignedTo.map { id ->
+            staffList.find { it.id.trim() == id.trim() }?.name ?: id
+        }.joinToString(", ")
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onToggleExpansion() },
@@ -404,42 +565,38 @@ fun ActivityItem(
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(activity.actionNumber, style = MaterialTheme.typography.labelMedium, color = MutedBlue, fontWeight = FontWeight.ExtraBold)
-                            if (activity.priority == "High") Surface(color = Color(0xFFE67E22), shape = RoundedCornerShape(4.dp)) { Text("URGENT", modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp) }
+                            if (activity.priority == 1) Surface(color = Color(0xFFE67E22), shape = RoundedCornerShape(4.dp)) { Text("URGENT", modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp) }
                             if (isOverdueAction) Surface(color = Color(0xFFE74C3C).copy(alpha = 0.1f), shape = RoundedCornerShape(4.dp)) { Text("OVERDUE", modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFE74C3C), fontWeight = FontWeight.Bold, fontSize = 9.sp) }
                             else if (isDueTodayAction) Surface(color = Color(0xFFF1C40F).copy(alpha = 0.1f), shape = RoundedCornerShape(4.dp)) { Text("DUE TODAY", modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFD4AC0D), fontWeight = FontWeight.Bold, fontSize = 9.sp) }
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(activity.description, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DarkBlueGray, maxLines = if (isExpanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
-                        
+
                         if (!isExpanded) {
                             Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.Person, null, modifier = Modifier.size(14.dp), tint = MutedBlue)
                                     Spacer(Modifier.width(4.dp))
-                                    Text(activity.assignedTo.firstOrNull() ?: "Unassigned", style = MaterialTheme.typography.bodySmall, color = Color.Gray, fontWeight = FontWeight.Medium)
+                                    Text(assignedToNames.ifBlank { "Unassigned" }, style = MaterialTheme.typography.bodySmall, color = Color.Gray, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.DateRange, null, modifier = Modifier.size(14.dp), tint = MutedBlue)
                                     Spacer(Modifier.width(4.dp))
                                     Text(activity.targetDate, style = MaterialTheme.typography.bodySmall, color = if (isOverdueAction) Color(0xFFE74C3C) else Color.Gray, fontWeight = FontWeight.Medium)
                                 }
-                                // Attachment Count Indicator
-                                if (activity.attachments.isNotEmpty()) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Info, null, modifier = Modifier.size(14.dp), tint = MutedBlue)
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("${activity.attachments.size}", style = MaterialTheme.typography.bodySmall, color = Color.Gray, fontWeight = FontWeight.Medium)
-                                    }
-                                }
                             }
                         }
                     }
-                    
+
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(color = SoftGray, shape = CircleShape) {
+                            IconButton(onClick = { onViewHistory(activity.actionNumber) }, modifier = Modifier.size(28.dp)) { Icon(Icons.AutoMirrored.Filled.List, "History", tint = MutedBlue, modifier = Modifier.size(16.dp)) }
+                        }
+                        Spacer(Modifier.width(6.6.dp))
                         Surface(color = SoftGray, shape = CircleShape) {
                             IconButton(onClick = { onEdit(activity) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Edit, "Edit", tint = MutedBlue, modifier = Modifier.size(16.dp)) }
                         }
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(6.6.dp))
                         Surface(color = Color(0xFFE74C3C).copy(alpha = 0.1f), shape = CircleShape) {
                             IconButton(onClick = { onDelete(activity) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Delete, "Delete", tint = Color(0xFFE74C3C), modifier = Modifier.size(16.dp)) }
                         }
@@ -470,27 +627,28 @@ fun ActivityItem(
                         if (activity.assignedTo.isNotEmpty()) {
                             SectionHeading("CONTRIBUTION TRACKING")
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                activity.assignedTo.forEach { staff ->
-                                    val progress = activity.staffProgress[staff] ?: 0
-                                    val isMe = currentUser?.name?.equals(staff, ignoreCase = true) == true
+                                activity.assignedTo.forEach { staffId ->
+                                    val progress = activity.staffProgress[staffId] ?: 0
+                                    val staffName = staffList.find { it.id.trim() == staffId.trim() }?.name ?: staffId
+                                    val isMe = currentUser?.name?.equals(staffName, ignoreCase = true) == true || currentUser?.staffId == staffId
                                     val isAdmin = currentUser?.role?.lowercase()?.contains("admin") == true
                                     val canEdit = isMe || isAdmin
-                                    val isEditing = editingStaff == staff
-                                    
+                                    val isEditing = editingStaff == staffId
+
                                     Column {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(staff, style = MaterialTheme.typography.labelMedium, fontWeight = if (isMe) FontWeight.Bold else FontWeight.Medium, color = if (isMe) MutedBlue else DarkBlueGray)
+                                            Text(staffName, style = MaterialTheme.typography.labelMedium, fontWeight = if (isMe) FontWeight.Bold else FontWeight.Medium, color = if (isMe) MutedBlue else DarkBlueGray)
                                             if (isMe) Text(" (YOU)", style = MaterialTheme.typography.labelSmall, color = MutedBlue, fontWeight = FontWeight.Bold)
                                             Spacer(Modifier.weight(1f))
                                             Text(if (isEditing) "$tempProgress%" else "$progress%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                            
+
                                             if (canEdit) {
                                                 if (isEditing) {
                                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                         TextButton(
-                                                            onClick = { 
-                                                                onUpdateStaffProgress(staff, tempProgress)
-                                                                editingStaff = null 
+                                                            onClick = {
+                                                                onUpdateStaffProgress(staffId, tempProgress)
+                                                                editingStaff = null
                                                             },
                                                             contentPadding = PaddingValues(horizontal = 8.dp)
                                                         ) {
@@ -504,8 +662,8 @@ fun ActivityItem(
                                                     }
                                                 } else {
                                                     Button(
-                                                        onClick = { 
-                                                            editingStaff = staff
+                                                        onClick = {
+                                                            editingStaff = staffId
                                                             tempProgress = progress
                                                         },
                                                         modifier = Modifier.height(28.dp),
@@ -514,7 +672,7 @@ fun ActivityItem(
                                                         colors = ButtonDefaults.buttonColors(containerColor = MutedBlue.copy(alpha = 0.1f), contentColor = MutedBlue)
                                                     ) {
                                                         Icon(Icons.Default.Edit, null, modifier = Modifier.size(14.dp))
-                                                        Spacer(Modifier.width(6.dp))
+                                                        Spacer(Modifier.width(6.6.dp))
                                                         Text("Update Progress", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                                     }
                                                 }
@@ -545,10 +703,10 @@ fun ActivityItem(
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.weight(1f)) {
                                 DetailItem("Status", activity.actionStatus.uppercase(), Icons.Default.Star, statusColor)
-                                DetailItem("Assigned To", activity.assignedTo.joinToString(", "), Icons.Default.Person)
+                                DetailItem("Assigned To", assignedToNames, Icons.Default.Person)
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                DetailItem("Priority", activity.priority, Icons.Default.Warning, priorityColor)
+                                DetailItem("Priority", Utils.getPriorityName(activity.priority), Icons.Default.Warning, priorityColor)
                                 DetailItem("Deadline", activity.targetDate, Icons.Default.DateRange, if (isOverdueAction) Color(0xFFE74C3C) else MutedBlue)
                             }
                         }
@@ -559,13 +717,17 @@ fun ActivityItem(
                                 val assignedByText = if (activity.assignedByName.isNotEmpty() || activity.assignedById.isNotEmpty()) {
                                     activity.assignedByName.ifBlank { activity.assignedById }
                                 } else "Administrative"
+                                val channelName = channelList.find { it.id == activity.channel }?.name ?: activity.channel.toString()
+                                val subChannelName = subChannelList.find { it.id == activity.subChannel }?.name ?: activity.subChannel.toString()
                                 DetailItem("Assigned By", assignedByText, Icons.Default.AccountCircle)
-                                DetailItem("Channel", "${activity.channel} (${activity.subChannel})", Icons.Default.Info)
+                                DetailItem("Channel", "$channelName ($subChannelName)", Icons.Default.Info)
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 val updaterName = users.find { it.staffId.trim() == activity.lastUpdatedBy.trim() }?.name ?: activity.lastUpdatedBy
                                 if (updaterName.isNotEmpty()) DetailItem("Last Update", updaterName, Icons.Default.Edit)
-                                DetailItem("Category", "${activity.category} > ${activity.subCategory}", Icons.AutoMirrored.Filled.List)
+                                val categoryName = categoryList.find { it.id == activity.category }?.name ?: activity.category.toString()
+                                val subCategoryName = subCategoryList.find { it.id == activity.subCategory }?.name ?: activity.subCategory.toString()
+                                DetailItem("Category", "$categoryName > $subCategoryName", Icons.AutoMirrored.Filled.List)
                             }
                         }
 
@@ -574,6 +736,27 @@ fun ActivityItem(
                             Surface(color = Color(0xFFF1F4F7), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(activity.actionResponse, style = MaterialTheme.typography.bodySmall, color = DarkBlueGray, lineHeight = 18.sp)
+                                }
+                            }
+                        }
+
+                        if (!history.isNullOrEmpty()) {
+                            SectionHeading("ACTION HISTORY")
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+                                history.take(5).forEach { record ->
+                                    val creatorName = staffList.find { it.id.trim() == record.createdBy.trim() }?.name ?: record.createdBy
+                                    Surface(color = SoftGray, shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Progress: ${record.completionRate}%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MutedBlue)
+                                                Text("Modified by $creatorName", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                            }
+                                            Text(record.updatedAt, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                        }
+                                    }
+                                }
+                                TextButton(onClick = { onViewHistory(activity.actionNumber) }, modifier = Modifier.align(Alignment.End)) {
+                                    Text("View Full History", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MutedBlue)
                                 }
                             }
                         }
@@ -587,12 +770,12 @@ fun ActivityItem(
                                 Text("Add File", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
-                        
+
                         if (activity.attachments.isNotEmpty()) {
                             Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                activity.attachments.forEach { attachment -> 
+                                activity.attachments.forEach { attachment ->
                                     AttachmentItem(
-                                        attachment = attachment, 
+                                        attachment = attachment,
                                         onClick = { onOpenAttachment(attachment) },
                                         onDelete = { onDeleteAttachment(attachment.attachmentId) }
                                     )
@@ -638,13 +821,13 @@ fun AttachmentsScreen(
     onDeleteAttachment: (String) -> Unit
 ) {
     val allAttachments = activities.flatMap { it.attachments }.distinctBy { it.attachmentId }
-    
+
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("Global Attachments", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
         Text("Displaying all files associated with active records", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-        
+
         Spacer(Modifier.height(16.dp))
-        
+
         if (allAttachments.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -661,6 +844,73 @@ fun AttachmentsScreen(
                         onClick = { onOpenAttachment(attachment) },
                         onDelete = { onDeleteAttachment(attachment.attachmentId) }
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ActionHistoryScreen(
+    activities: List<Activity>,
+    historyCache: Map<String, List<ActionHistory>>,
+    staffList: List<Staff>,
+    selectedActionId: String?,
+    onBack: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+            Column {
+                Text(if (selectedActionId != null) "History for $selectedActionId" else "Audit Trail", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
+                Text(if (selectedActionId != null) "Complete modification log for this record" else "Detailed modification history for all records", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        val allHistory = if (selectedActionId != null) {
+            historyCache[selectedActionId] ?: emptyList()
+        } else {
+            historyCache.values.flatten()
+        }.sortedByDescending { record -> record.updatedAt }
+
+        if (allHistory.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.Info, null, modifier = Modifier.size(48.dp), tint = Color.LightGray)
+                    Spacer(Modifier.height(8.dp))
+                    Text("No history records found.", textAlign = TextAlign.Center, color = Color.Gray)
+                }
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(allHistory) { record ->
+                    val activity = activities.find { it.actionNumber == record.actionId || it.actionNumber.replace("ACT-", "") == record.actionId }
+                    val updaterName = staffList.find { it.id.trim() == record.updatedBy.trim() }?.name ?: record.updatedBy
+                    
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(record.actionId, fontWeight = FontWeight.Bold, color = MutedBlue, fontSize = 12.sp)
+                                Text(record.updatedAt, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(activity?.description ?: "Activity Description Not Found", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = DarkBlueGray)
+                            Spacer(Modifier.height(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(color = MutedBlue.copy(alpha = 0.1f), shape = RoundedCornerShape(4.dp)) {
+                                    Text("Progress: ${record.completionRate}%", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MutedBlue)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text("Updated by: $updaterName", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -707,7 +957,7 @@ fun FileViewerScreen(
                 }
             }
         }
-        
+
         Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
             if (isLoading) {
                 CircularProgressIndicator(color = MutedBlue)
@@ -754,46 +1004,6 @@ fun FileViewerScreen(
     }
 }
 
-@Composable
-fun AttachmentDialog(
-    actionId: String,
-    currentUser: User?,
-    viewModel: AppViewModel,
-    onDismiss: () -> Unit,
-    onConfirm: (Attachment) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add Attachment", fontWeight = FontWeight.Bold, color = DarkBlueGray) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Action ID: $actionId", style = MaterialTheme.typography.labelMedium, color = MutedBlue)
-                Text("Click the button below to select a file from your device.")
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = true,
-                onClick = {
-                    viewModel.pickAndAddAttachment(actionId)
-                    onDismiss()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = MutedBlue),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("Pick & Add File")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)) {
-                Text("Cancel")
-            }
-        },
-        containerColor = Color.White,
-        shape = RoundedCornerShape(12.dp)
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DateFilterDialog(
@@ -803,7 +1013,7 @@ fun DateFilterDialog(
     onConfirm: (Long?, Long?) -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(if (initialEndDate != null && initialStartDate != initialEndDate) 1 else 0) }
-    
+
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = initialStartDate ?: System.currentTimeMillis()
     )
@@ -828,7 +1038,7 @@ fun DateFilterDialog(
                 onConfirm(null, null)
             }) { Text("Clear") }
         },
-        title = { 
+        title = {
             Column {
                 Text("Select Date Filter", fontWeight = FontWeight.Bold, color = DarkBlueGray)
                 TabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent, contentColor = MutedBlue) {
@@ -874,18 +1084,18 @@ fun DateFilterDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList: List<String>, channelList: List<Channel>, subChannelList: List<SubChannel>, categoryList: List<Category>, subCategoryList: List<SubCategory>, onBack: () -> Unit, onConfirm: (Activity) -> Unit) {
+fun ActivityFormScreen(activity: Activity?, staffList: List<Staff>, statusList: List<String>, channelList: List<Channel>, subChannelList: List<SubChannel>, categoryList: List<Category>, subCategoryList: List<SubCategory>, onBack: () -> Unit, onConfirm: (Activity) -> Unit) {
     var descState by remember { mutableStateOf(activity?.description ?: "") }
     var assignedToState by remember { mutableStateOf(activity?.assignedTo ?: emptyList()) }
-    var channelState by remember { mutableStateOf(activity?.channel ?: "") }
-    var subChannelState by remember { mutableStateOf(activity?.subChannel ?: "") }
-    var categoryState by remember { mutableStateOf(activity?.category ?: "") }
-    var subCategoryState by remember { mutableStateOf(activity?.subCategory ?: "") }
+    var channelState by remember { mutableStateOf(if (activity != null) channelList.find { it.id == activity.channel }?.name ?: "" else "") }
+    var subChannelState by remember { mutableStateOf(if (activity != null) subChannelList.find { it.id == activity.subChannel }?.name ?: "" else "") }
+    var categoryState by remember { mutableStateOf(if (activity != null) categoryList.find { it.id == activity.category }?.name ?: "" else "") }
+    var subCategoryState by remember { mutableStateOf(if (activity != null) subCategoryList.find { it.id == activity.subCategory }?.name ?: "" else "") }
     var subCategory2State by remember { mutableStateOf(activity?.subCategory2 ?: "") }
     var completionRateState by remember { mutableStateOf(activity?.completionRate ?: "0%") }
     var statusState by remember { mutableStateOf(activity?.actionStatus ?: statusList.firstOrNull().orEmpty()) }
     var actionResponseState by remember { mutableStateOf(activity?.actionResponse ?: "") }
-    var priorityState by remember { mutableStateOf(activity?.priority ?: "Medium") }
+    var priorityState by remember { mutableStateOf(if (activity != null) Utils.getPriorityName(activity.priority) else "Medium") }
 
     val (day, month, year) = remember(activity) {
         val dateString = activity?.targetDate ?: ""
@@ -911,7 +1121,7 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
 
     val currentChannel = remember(channelState, channelList) { channelList.find { it.name == channelState } }
     val filteredSubChannels = remember(currentChannel, subChannelList) { currentChannel?.let { ch -> subChannelList.filter { it.channelId == ch.id } } ?: emptyList() }
-    
+
     val currentCategory = remember(categoryState, categoryList) { categoryList.find { it.name == categoryState } }
     val filteredSubCategories = remember(currentCategory, subCategoryList) { currentCategory?.let { cat -> subCategoryList.filter { it.categoryId == cat.id } } ?: emptyList() }
 
@@ -962,8 +1172,9 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
                 Text("Core Details", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     ExposedDropdownMenuBox(expanded = staffExpanded, onExpandedChange = { staffExpanded = it }, modifier = Modifier.weight(1f)) {
-                        OutlinedTextField(value = assignedToState.joinToString(", "), onValueChange = {}, readOnly = true, label = { Text("Leads Responsible (Required)") }, leadingIcon = { Icon(Icons.Default.Person, null, tint = MutedBlue) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
-                        ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }, modifier = Modifier.background(Color.White)) { staffList.forEach { staff -> val isSelected = assignedToState.contains(staff); DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = isSelected, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = MutedBlue)); Spacer(Modifier.width(8.dp)); Text(staff) } }, onClick = { assignedToState = if (isSelected) assignedToState - staff else assignedToState + staff }) } }
+                        val currentNames = assignedToState.map { id -> staffList.find { it.id.trim() == id.trim() }?.name ?: id }.joinToString(", ")
+                        OutlinedTextField(value = currentNames, onValueChange = {}, readOnly = true, label = { Text("Leads Responsible (Required)") }, leadingIcon = { Icon(Icons.Default.Person, null, tint = MutedBlue) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
+                        ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }, modifier = Modifier.background(Color.White)) { staffList.forEach { staff -> val isSelected = assignedToState.contains(staff.id); DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = isSelected, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = MutedBlue)); Spacer(Modifier.width(8.dp)); Text(staff.name) } }, onClick = { assignedToState = if (isSelected) assignedToState - staff.id else assignedToState + staff.id }) } }
                     }
                     ExposedDropdownMenuBox(expanded = statusExpanded, onExpandedChange = { statusExpanded = it }, modifier = Modifier.weight(1f)) {
                         OutlinedTextField(value = statusState, onValueChange = {}, readOnly = true, label = { Text("Action Status") }, leadingIcon = { Icon(Icons.Default.Star, null, tint = MutedBlue) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
@@ -1001,7 +1212,7 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<String>, statusList:
         Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), modifier = Modifier.padding(bottom = 12.dp)) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
-            Button(enabled = assignedToState.isNotEmpty() && descState.isNotBlank() && channelState.isNotBlank() && subChannelState.isNotBlank() && categoryState.isNotBlank() && subCategoryState.isNotBlank() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(), onClick = { onConfirm(Activity(actionNumber = activity?.actionNumber ?: "", assignedTo = assignedToState, description = descState, channel = channelState, subChannel = subChannelState, category = categoryState, subCategory = subCategoryState, subCategory2 = subCategory2State, completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%", actionStatus = statusState, targetDate = "$selectedDay/$selectedMonth/$selectedYear", actionResponse = actionResponseState, priority = priorityState, lastUpdatedBy = activity?.lastUpdatedBy ?: "", attachments = activity?.attachments ?: emptyList(), assignedById = activity?.assignedById ?: "", assignedByName = activity?.assignedByName ?: "")) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)) { Text("Save Action Profile", fontWeight = FontWeight.Bold) }
+            Button(enabled = assignedToState.isNotEmpty() && descState.isNotBlank() && channelState.isNotBlank() && subChannelState.isNotBlank() && categoryState.isNotBlank() && subCategoryState.isNotBlank() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(), onClick = { onConfirm(Activity(actionNumber = activity?.actionNumber ?: "", assignedTo = assignedToState, description = descState, channel = channelList.find { it.name == channelState }?.id ?: 0, subChannel = subChannelList.find { it.name == subChannelState }?.id ?: 0, category = categoryList.find { it.name == categoryState }?.id ?: 0, subCategory = subCategoryList.find { it.name == subCategoryState }?.id ?: 0, subCategory2 = subCategory2State, completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%", actionStatus = statusState, targetDate = "$selectedDay/$selectedMonth/$selectedYear", actionResponse = actionResponseState, priority = Utils.getPriorityId(priorityState), lastUpdatedBy = activity?.lastUpdatedBy ?: "", attachments = activity?.attachments ?: emptyList(), assignedById = activity?.assignedById ?: "", assignedByName = activity?.assignedByName ?: "")) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)) { Text("Save Action Profile", fontWeight = FontWeight.Bold) }
         }
     }
 }

@@ -120,24 +120,36 @@ object Utils {
         return "$roundedSize ${units[digitGroups]}"
     }
 
-    fun convertToCSV(activities: List<Activity>, users: List<User>): String {
+    fun convertToCSV(
+        activities: List<Activity>,
+        users: List<User>,
+        channelList: List<Channel>,
+        subChannelList: List<SubChannel>,
+        categoryList: List<Category>,
+        subCategoryList: List<SubCategory>
+    ): String {
         val header = "Action Number,Assigned To,Assigned By,Description,Channel,Sub-Channel,Category,Sub-Category,Completion Rate,Status,Target Date,Priority,Last Updated By\n"
         val rows = activities.joinToString("\n") { activity ->
             val updaterName = users.find { it.staffId == activity.lastUpdatedBy }?.name ?: activity.lastUpdatedBy
             val assignedByName = activity.assignedByName.ifBlank { activity.assignedById }
+            val channelName = channelList.find { it.id == activity.channel }?.name ?: activity.channel.toString()
+            val subChannelName = subChannelList.find { it.id == activity.subChannel }?.name ?: activity.subChannel.toString()
+            val categoryName = categoryList.find { it.id == activity.category }?.name ?: activity.category.toString()
+            val subCategoryName = subCategoryList.find { it.id == activity.subCategory }?.name ?: activity.subCategory.toString()
+            
             listOf(
                 activity.actionNumber,
                 "\"${activity.assignedTo.joinToString(", ")}\"",
                 "\"$assignedByName\"",
                 "\"${activity.description.replace("\"", "\"\"")}\"",
-                activity.channel,
-                activity.subChannel,
-                activity.category,
-                activity.subCategory,
+                "\"$channelName\"",
+                "\"$subChannelName\"",
+                "\"$categoryName\"",
+                "\"$subCategoryName\"",
                 activity.completionRate,
                 activity.actionStatus,
                 activity.targetDate,
-                activity.priority,
+                getPriorityName(activity.priority),
                 "\"$updaterName\""
             ).joinToString(",")
         }
@@ -150,5 +162,23 @@ object Utils {
      */
     fun normalizeId(id: String): String {
         return id.replace(Regex("[^a-zA-Z0-9]"), "").lowercase()
+    }
+
+    fun getPriorityName(priority: Int): String {
+        return when (priority) {
+            1 -> "High"
+            2 -> "Medium"
+            3 -> "Low"
+            else -> "Medium"
+        }
+    }
+
+    fun getPriorityId(name: String): Int {
+        return when (name.lowercase()) {
+            "high" -> 1
+            "medium" -> 2
+            "low" -> 3
+            else -> 2
+        }
     }
 }
