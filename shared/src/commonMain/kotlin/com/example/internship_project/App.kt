@@ -210,6 +210,7 @@ fun App() {
                                             val csvContent = Utils.convertToCSV(
                                                 filtered, 
                                                 viewModel.userCredentials, 
+                                                viewModel.staffList,
                                                 viewModel.channelList, 
                                                 viewModel.subChannelList,
                                                 viewModel.categoryList,

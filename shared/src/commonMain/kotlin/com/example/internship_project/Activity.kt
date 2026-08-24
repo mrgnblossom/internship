@@ -141,15 +141,37 @@ data class Activity(
 ) {
     /**
      * Checks if a staff member is assigned to this activity.
+     * Can match by ID or Name for better flexibility during migration.
      */
-    fun isAssignedTo(staffId: String): Boolean {
-        return assignedTo.any { it.equals(staffId, ignoreCase = true) }
+    fun isAssignedTo(staffId: String, staffName: String? = null): Boolean {
+        return assignedTo.any { assignedValue ->
+            val trimmedValue = assignedValue.trim()
+            trimmedValue.equals(staffId.trim(), ignoreCase = true) || 
+            (staffName != null && trimmedValue.equals(staffName.trim(), ignoreCase = true))
+        }
     }
 
     /**
      * Checks if a specific Staff object is assigned to this activity.
      */
-    fun isAssignedTo(staff: Staff): Boolean = isAssignedTo(staff.id)
+    fun isAssignedTo(staff: Staff): Boolean = isAssignedTo(staff.id, staff.name)
+
+    /**
+     * Returns a list of names for the assigned staff using the provided staff list.
+     * If a staff ID is not found in the list, it returns the ID/Name stored in assignedTo.
+     */
+    fun getAssignedToNames(staffList: List<Staff>): List<String> {
+        return assignedTo.resolveStaffNames(staffList)
+    }
+}
+
+/**
+ * Extension to resolve staff IDs to names.
+ */
+fun List<String>.resolveStaffNames(staffList: List<Staff>): List<String> {
+    return this.map { idOrName ->
+        staffList.find { it.id.trim().equals(idOrName.trim(), ignoreCase = true) }?.name ?: idOrName
+    }
 }
 
 @Serializable

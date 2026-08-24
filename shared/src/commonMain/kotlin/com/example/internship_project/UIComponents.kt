@@ -547,9 +547,7 @@ fun ActivityItem(
     var tempProgress by remember { mutableStateOf(0) }
 
     val assignedToNames = remember(activity.assignedTo, staffList) {
-        activity.assignedTo.map { id ->
-            staffList.find { it.id.trim() == id.trim() }?.name ?: id
-        }.joinToString(", ")
+        activity.getAssignedToNames(staffList).joinToString(", ")
     }
 
     Card(
@@ -1172,7 +1170,7 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<Staff>, statusList: 
                 Text("Core Details", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     ExposedDropdownMenuBox(expanded = staffExpanded, onExpandedChange = { staffExpanded = it }, modifier = Modifier.weight(1f)) {
-                        val currentNames = assignedToState.map { id -> staffList.find { it.id.trim() == id.trim() }?.name ?: id }.joinToString(", ")
+                        val currentNames = assignedToState.resolveStaffNames(staffList).joinToString(", ")
                         OutlinedTextField(value = currentNames, onValueChange = {}, readOnly = true, label = { Text("Leads Responsible (Required)") }, leadingIcon = { Icon(Icons.Default.Person, null, tint = MutedBlue) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
                         ExposedDropdownMenu(expanded = staffExpanded, onDismissRequest = { staffExpanded = false }, modifier = Modifier.background(Color.White)) { staffList.forEach { staff -> val isSelected = assignedToState.contains(staff.id); DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = isSelected, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = MutedBlue)); Spacer(Modifier.width(8.dp)); Text(staff.name) } }, onClick = { assignedToState = if (isSelected) assignedToState - staff.id else assignedToState + staff.id }) } }
                     }

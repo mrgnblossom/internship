@@ -461,8 +461,7 @@ class AppViewModel(
                 else -> activity.actionStatus.equals(selectedStatus, ignoreCase = true)
             }
 
-            val matchesStaff = selectedStaff == "All" || activity.assignedTo.any { id ->
-                val staffName = staffList.find { it.id == id }?.name ?: id
+            val matchesStaff = selectedStaff == "All" || activity.getAssignedToNames(staffList).any { staffName ->
                 staffName.equals(selectedStaff, ignoreCase = true)
             }
             
@@ -490,7 +489,7 @@ class AppViewModel(
             } else true
 
             val matchesMyActions = !showMyActionsOnly || (currentUser != null && 
-                activity.isAssignedTo(currentUser!!.staffId)
+                activity.isAssignedTo(currentUser!!.staffId, currentUser?.name)
             )
             val matchesAssignedByMe = !showAssignedByMeOnly || (currentUser != null && 
                 (activity.assignedById == currentUser?.staffId || activity.assignedByName.equals(currentUser?.name, ignoreCase = true))
@@ -511,8 +510,7 @@ class AppViewModel(
 
     fun getScopeFilteredActivities(): List<Activity> {
         return activities.filter { activity ->
-            val matchesStaff = selectedStaff == "All" || activity.assignedTo.any { id ->
-                val staffName = staffList.find { it.id == id }?.name ?: id
+            val matchesStaff = selectedStaff == "All" || activity.getAssignedToNames(staffList).any { staffName ->
                 staffName.equals(selectedStaff, ignoreCase = true)
             }
             val matchesPriority = isPriorityMatch(activity.priority, selectedPriority)

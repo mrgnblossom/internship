@@ -123,6 +123,7 @@ object Utils {
     fun convertToCSV(
         activities: List<Activity>,
         users: List<User>,
+        staffList: List<Staff>,
         channelList: List<Channel>,
         subChannelList: List<SubChannel>,
         categoryList: List<Category>,
@@ -131,6 +132,7 @@ object Utils {
         val header = "Action Number,Assigned To,Assigned By,Description,Channel,Sub-Channel,Category,Sub-Category,Completion Rate,Status,Target Date,Priority,Last Updated By\n"
         val rows = activities.joinToString("\n") { activity ->
             val updaterName = users.find { it.staffId == activity.lastUpdatedBy }?.name ?: activity.lastUpdatedBy
+            val assignedToNames = activity.getAssignedToNames(staffList).joinToString(", ")
             val assignedByName = activity.assignedByName.ifBlank { activity.assignedById }
             val channelName = channelList.find { it.id == activity.channel }?.name ?: activity.channel.toString()
             val subChannelName = subChannelList.find { it.id == activity.subChannel }?.name ?: activity.subChannel.toString()
@@ -139,7 +141,7 @@ object Utils {
             
             listOf(
                 activity.actionNumber,
-                "\"${activity.assignedTo.joinToString(", ")}\"",
+                "\"$assignedToNames\"",
                 "\"$assignedByName\"",
                 "\"${activity.description.replace("\"", "\"\"")}\"",
                 "\"$channelName\"",
