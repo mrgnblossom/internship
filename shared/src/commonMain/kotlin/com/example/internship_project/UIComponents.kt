@@ -182,6 +182,14 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
     }
 }
 
+data class DashboardSegment(
+    val label: String,
+    val count: Int,
+    val percentage: Int,
+    val color: Color,
+    val onClick: () -> Unit
+)
+
 @Composable
 fun ActivityDashboard(
     activities: List<Activity>,
@@ -191,6 +199,30 @@ fun ActivityDashboard(
     onStatusSelect: (String) -> Unit
 ) {
     val total = activities.size
+    val effectiveStatusList = statusList.ifEmpty {
+        listOf(Status(1, "assigned"), Status(2, "in progress"), Status(3, "finished"), Status(4, "cancelled"))
+    }
+
+    val segments = effectiveStatusList.map { status ->
+        val count = activities.count { it.actionStatus == status.id }
+        val percentage = if (total > 0) (count * 100) / total else 0
+        DashboardSegment(
+            label = status.name.uppercase(),
+            count = count,
+            percentage = percentage,
+            color = Utils.getStatusColor(status.name),
+            onClick = { onStatusSelect(status.name) }
+        )
+    }
+
+    val overdueCount = activities.count {
+        val statusName = it.getStatusName(statusList).lowercase()
+        !listOf("finished", "cancelled").contains(statusName) && Utils.isOverdue(it.targetDate)
+    }
+    val highPriorityCount = activities.count {
+        val statusName = it.getStatusName(statusList).lowercase()
+        it.priority == 1 && !listOf("finished", "cancelled").contains(statusName)
+    }
 
     Surface(color = Color.White, modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 2f)) {
         Column {
@@ -210,68 +242,38 @@ fun ActivityDashboard(
 
             Row(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 36.dp, top = 12.dp).fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceAround,
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val effectiveStatusList = statusList.ifEmpty {
-                    listOf(Status(1, "assigned"), Status(2, "in progress"), Status(3, "finished"), Status(4, "cancelled"))
-                }
+                MultiSegmentCircularProgress(
+                    segments = segments,
+                    totalValue = total.toString(),
+                    totalLabel = "TOTAL",
+                    onTotalClick = { onStatusSelect("All") },
+                    modifier = Modifier.size(120.dp)
+                )
 
-                effectiveStatusList.forEach { status ->
-                    val count = activities.count { it.actionStatus == status.id }
-                    val percentage = if (total > 0) (count * 100) / total else 0
-                    val displayValue = if (showPercentages) "$percentage%" else count.toString()
-                    CircularHaloProgress(
-                        progress = if (total > 0) count.toFloat() / total else 0f,
-                        label = status.name.uppercase(),
-                        value = displayValue,
-                        color = Utils.getStatusColor(status.name)
-                    ) { 
-                        onStatusSelect(status.name) 
-                    }
-                }
+                Spacer(Modifier.width(48.dp))
 
-                val overdueCount = activities.count {
-                    val statusName = it.getStatusName(statusList).lowercase()
-                    !listOf("finished", "cancelled").contains(statusName) && Utils.isOverdue(it.targetDate)
-                }
-                val highPriorityCount = activities.count {
-                    val statusName = it.getStatusName(statusList).lowercase()
-                    it.priority == 1 && !listOf("finished", "cancelled").contains(statusName)
-                }
-                if (overdueCount > 0) {
-                    val percentage = (overdueCount * 100) / total.coerceAtLeast(1)
-                    val displayValue = if (showPercentages) "$percentage%" else overdueCount.toString()
-                    CircularHaloProgress(
-                        progress = overdueCount.toFloat() / total.coerceAtLeast(1),
-                        label = "OVERDUE",
-                        value = displayValue,
-                        color = Color(0xFFE74C3C)
-                    ) { 
-                        onStatusSelect("Overdue") 
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    segments.forEach { segment ->
+                        DashboardLegendItem(segment, showPercentages)
                     }
-                }
-                if (highPriorityCount > 0) {
-                    val percentage = (highPriorityCount * 100) / total.coerceAtLeast(1)
-                    val displayValue = if (showPercentages) "$percentage%" else highPriorityCount.toString()
-                    CircularHaloProgress(
-                        progress = highPriorityCount.toFloat() / total.coerceAtLeast(1),
-                        label = "URGENT",
-                        value = displayValue,
-                        color = Color(0xFFE67E22)
-                    ) { 
-                        onStatusSelect("Urgent") 
-                    }
-                }
 
-                VerticalDivider(modifier = Modifier.height(100.dp).padding(horizontal = 8.dp), color = BorderGray)
-                CircularHaloProgress(
-                    progress = 1f,
-                    label = "TOTAL",
-                    value = total.toString(),
-                    color = DarkBlueGray
-                ) { 
-                    onStatusSelect("All") 
+                    if (overdueCount > 0) {
+                        val percentage = (overdueCount * 100) / total.coerceAtLeast(1)
+                        DashboardLegendItem(
+                            DashboardSegment("OVERDUE", overdueCount, percentage, Color(0xFFE74C3C)) { onStatusSelect("Overdue") },
+                            showPercentages
+                        )
+                    }
+                    if (highPriorityCount > 0) {
+                        val percentage = (highPriorityCount * 100) / total.coerceAtLeast(1)
+                        DashboardLegendItem(
+                            DashboardSegment("URGENT", highPriorityCount, percentage, Color(0xFFE67E22)) { onStatusSelect("Urgent") },
+                            showPercentages
+                        )
+                    }
                 }
             }
         }
@@ -279,57 +281,93 @@ fun ActivityDashboard(
 }
 
 @Composable
-fun CircularHaloProgress(
-    progress: Float,
-    label: String,
-    value: String,
-    color: Color,
-    onClick: () -> Unit
+fun MultiSegmentCircularProgress(
+    segments: List<DashboardSegment>,
+    totalValue: String,
+    totalLabel: String,
+    onTotalClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .clickable { onClick() }
-            .padding(4.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
-            Canvas(modifier = Modifier.size(64.dp)) {
-                // Background circle
-                drawArc(
-                    color = color.copy(alpha = 0.1f),
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
-                )
-                // Progress arc
-                drawArc(
-                    color = color,
-                    startAngle = -90f,
-                    sweepAngle = 360f * progress,
-                    useCenter = false,
-                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
-                )
+    Box(contentAlignment = Alignment.Center, modifier = modifier.clickable { onTotalClick() }) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokeWidth = 10.dp.toPx()
+            var startAngle = -90f
+            val totalCount = segments.sumOf { it.count }.coerceAtLeast(1)
+
+            // Draw background circle
+            drawArc(
+                color = SoftGray,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+
+            segments.forEach { segment ->
+                val sweepAngle = if (segment.count > 0) 360f * (segment.count.toFloat() / totalCount) else 0f
+                if (sweepAngle > 0) {
+                    drawArc(
+                        color = segment.color,
+                        startAngle = startAngle,
+                        sweepAngle = sweepAngle,
+                        useCenter = false,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    )
+                    startAngle += sweepAngle
+                }
             }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = value,
-                style = MaterialTheme.typography.labelLarge,
+                text = totalValue,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
-                color = DarkBlueGray,
-                fontSize = 12.sp
+                color = DarkBlueGray
+            )
+            Text(
+                text = totalLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedBlue,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 9.sp
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
+    }
+}
+
+@Composable
+fun DashboardLegendItem(segment: DashboardSegment, showPercentages: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clickable { segment.onClick() }.padding(vertical = 2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(segment.color)
+        )
+        Spacer(Modifier.width(12.dp))
         Text(
-            text = label,
+            text = segment.label,
             style = MaterialTheme.typography.labelSmall,
             color = MutedBlue,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.width(90.dp)
+        )
+        Text(
+            text = if (showPercentages) "${segment.percentage}%" else segment.count.toString(),
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 9.sp,
-            letterSpacing = 0.5.sp
+            color = DarkBlueGray,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(40.dp)
         )
     }
 }
+
+
+
 
 @Composable
 fun FilterBar(

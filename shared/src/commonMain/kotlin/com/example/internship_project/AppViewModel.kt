@@ -603,7 +603,7 @@ class AppViewModel(
         }
     }
 
-    fun getFilteredActivities(): List<Activity> {
+    fun getFilteredActivities(excludeStatus: Boolean = false): List<Activity> {
         val rawQueryFromDashboard = searchQuery.trim()
         val normalizedDashboardQuery = Utils.normalizeId(rawQueryFromDashboard)
         
@@ -624,7 +624,7 @@ class AppViewModel(
             val matchesPriority = isPriorityMatch(activity.priority, selectedPriority)
 
             val statusName = activity.getStatusName(statusList).lowercase()
-            val matchesStatus = when (selectedStatus) {
+            val matchesStatus = if (excludeStatus) true else when (selectedStatus) {
                 "All" -> true
                 "Overdue" -> !listOf("finished", "cancelled").contains(statusName) && Utils.isOverdue(activity.targetDate)
                 "Due Today" -> !listOf("finished", "cancelled").contains(statusName) && Utils.isDueToday(activity.targetDate)
@@ -680,13 +680,6 @@ class AppViewModel(
     }
 
     fun getScopeFilteredActivities(): List<Activity> {
-        return activities.filter { activity ->
-            val matchesStaff = selectedStaff == "All" || activity.getAssignedToNames(staffList).any { staffName ->
-                staffName.equals(selectedStaff, ignoreCase = true)
-            }
-            val matchesPriority = isPriorityMatch(activity.priority, selectedPriority)
-            
-            matchesStaff && matchesPriority
-        }
+        return getFilteredActivities(excludeStatus = true)
     }
 }
