@@ -260,6 +260,12 @@ fun App() {
                                         onActionIdChange = { viewModel.filterActionId = it },
                                         filterCompletionRate = viewModel.filterCompletionRate,
                                         onCompletionRateChange = { viewModel.filterCompletionRate = it },
+                                        selectedAssignedBy = viewModel.selectedAssignedBy,
+                                        onAssignedByChange = { viewModel.selectedAssignedBy = it },
+                                        showMyActionsOnly = viewModel.showMyActionsOnly,
+                                        onMyActionsOnlyChange = { viewModel.showMyActionsOnly = it },
+                                        showAssignedByMeOnly = viewModel.showAssignedByMeOnly,
+                                        onAssignedByMeOnlyChange = { viewModel.showAssignedByMeOnly = it },
                                         onResetFilters = { viewModel.resetFilters() },
                                         onShowFilterScreen = { viewModel.currentScreen = Screen.Filter }
                                     )

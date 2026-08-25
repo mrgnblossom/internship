@@ -276,6 +276,12 @@ fun ActivityDashboard(
     onActionIdChange: (String) -> Unit,
     filterCompletionRate: String,
     onCompletionRateChange: (String) -> Unit,
+    selectedAssignedBy: String,
+    onAssignedByChange: (String) -> Unit,
+    showMyActionsOnly: Boolean,
+    onMyActionsOnlyChange: (Boolean) -> Unit,
+    showAssignedByMeOnly: Boolean,
+    onAssignedByMeOnlyChange: (Boolean) -> Unit,
     onResetFilters: () -> Unit,
     onShowFilterScreen: () -> Unit
 ) {
@@ -392,11 +398,39 @@ fun ActivityDashboard(
                         if (selectedChannel != "All") {
                             FilterChipItem("Channel: $selectedChannel") { onChannelChange("All") }
                         }
+                        if (selectedSubChannel != "All") {
+                            FilterChipItem("Sub-Channel: $selectedSubChannel") { onSubChannelChange("All") }
+                        }
                         if (selectedCategory != "All") {
                             FilterChipItem("Category: $selectedCategory") { onCategoryChange("All") }
                         }
-                        if (selectedStartDate != null) {
-                            FilterChipItem("Date Range Active") { onResetFilters() } // Simplified for now
+                        if (selectedSubCategory != "All") {
+                            FilterChipItem("Sub-Category: $selectedSubCategory") { onSubCategoryChange("All") }
+                        }
+                        if (selectedSubCategory2 != "All") {
+                            FilterChipItem("2nd Sub-Category: $selectedSubCategory2") { onSubCategory2Change("All") }
+                        }
+                        if (selectedAssignedBy != "All") {
+                            FilterChipItem("Assigned By: $selectedAssignedBy") { onAssignedByChange("All") }
+                        }
+                        if (showMyActionsOnly) {
+                            FilterChipItem("My Actions Only") { onMyActionsOnlyChange(false) }
+                        }
+                        if (showAssignedByMeOnly) {
+                            FilterChipItem("Assigned By Me Only") { onAssignedByMeOnlyChange(false) }
+                        }
+                        if (selectedStartDate != null || selectedEndDate != null) {
+                            val dateLabel = if (selectedStartDate != null && selectedEndDate != null) {
+                                "Date: ${Utils.formatDate(selectedStartDate)} - ${Utils.formatDate(selectedEndDate)}"
+                            } else if (selectedStartDate != null) {
+                                "From: ${Utils.formatDate(selectedStartDate)}"
+                            } else {
+                                "To: ${Utils.formatDate(selectedEndDate!!)}"
+                            }
+                            FilterChipItem(dateLabel) { 
+                                // Reset dates logic - usually needs both to be null
+                                onResetFilters() 
+                            }
                         }
                     }
                 }
