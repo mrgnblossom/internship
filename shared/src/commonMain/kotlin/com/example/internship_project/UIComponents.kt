@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -191,96 +192,6 @@ data class DashboardSegment(
 )
 
 @Composable
-fun ActivityDashboard(
-    activities: List<Activity>,
-    statusList: List<Status>,
-    showPercentages: Boolean,
-    onTogglePercentages: (Boolean) -> Unit,
-    onStatusSelect: (String) -> Unit
-) {
-    val total = activities.size
-    val effectiveStatusList = statusList.ifEmpty {
-        listOf(Status(1, "assigned"), Status(2, "in progress"), Status(3, "finished"), Status(4, "cancelled"))
-    }
-
-    val segments = effectiveStatusList.map { status ->
-        val count = activities.count { it.actionStatus == status.id }
-        val percentage = if (total > 0) (count * 100) / total else 0
-        DashboardSegment(
-            label = status.name.uppercase(),
-            count = count,
-            percentage = percentage,
-            color = Utils.getStatusColor(status.name),
-            onClick = { onStatusSelect(status.name) }
-        )
-    }
-
-    val overdueCount = activities.count {
-        val statusName = it.getStatusName(statusList).lowercase()
-        !listOf("finished", "cancelled").contains(statusName) && Utils.isOverdue(it.targetDate)
-    }
-    val highPriorityCount = activities.count {
-        val statusName = it.getStatusName(statusList).lowercase()
-        it.priority == 1 && !listOf("finished", "cancelled").contains(statusName)
-    }
-
-    Surface(color = Color.White, modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 2f)) {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End
-            ) {
-                Text("Show Percentages", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
-                Spacer(Modifier.width(8.dp))
-                Switch(
-                    checked = showPercentages,
-                    onCheckedChange = onTogglePercentages,
-                    scale = 0.7f
-                )
-            }
-
-            Row(
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 36.dp, top = 12.dp).fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MultiSegmentCircularProgress(
-                    segments = segments,
-                    totalValue = total.toString(),
-                    totalLabel = "TOTAL",
-                    onTotalClick = { onStatusSelect("All") },
-                    modifier = Modifier.size(120.dp)
-                )
-
-                Spacer(Modifier.width(48.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    segments.forEach { segment ->
-                        DashboardLegendItem(segment, showPercentages)
-                    }
-
-                    if (overdueCount > 0) {
-                        val percentage = (overdueCount * 100) / total.coerceAtLeast(1)
-                        DashboardLegendItem(
-                            DashboardSegment("OVERDUE", overdueCount, percentage, Color(0xFFE74C3C)) { onStatusSelect("Overdue") },
-                            showPercentages
-                        )
-                    }
-                    if (highPriorityCount > 0) {
-                        val percentage = (highPriorityCount * 100) / total.coerceAtLeast(1)
-                        DashboardLegendItem(
-                            DashboardSegment("URGENT", highPriorityCount, percentage, Color(0xFFE67E22)) { onStatusSelect("Urgent") },
-                            showPercentages
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun MultiSegmentCircularProgress(
     segments: List<DashboardSegment>,
     totalValue: String,
@@ -335,36 +246,193 @@ fun MultiSegmentCircularProgress(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DashboardLegendItem(segment: DashboardSegment, showPercentages: Boolean) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clickable { segment.onClick() }.padding(vertical = 2.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(segment.color)
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = segment.label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MutedBlue,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.width(90.dp)
-        )
-        Text(
-            text = if (showPercentages) "${segment.percentage}%" else segment.count.toString(),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.ExtraBold,
-            color = DarkBlueGray,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(40.dp)
+fun ActivityDashboard(
+    activities: List<Activity>,
+    statusList: List<Status>,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    selectedStatus: String,
+    onStatusChange: (String) -> Unit,
+    selectedStaff: String,
+    onStaffChange: (String) -> Unit,
+    selectedPriority: String,
+    onPriorityChange: (String) -> Unit,
+    selectedChannel: String,
+    onChannelChange: (String) -> Unit,
+    selectedSubChannel: String,
+    onSubChannelChange: (String) -> Unit,
+    selectedCategory: String,
+    onCategoryChange: (String) -> Unit,
+    selectedSubCategory: String,
+    onSubCategoryChange: (String) -> Unit,
+    selectedSubCategory2: String,
+    onSubCategory2Change: (String) -> Unit,
+    selectedStartDate: Long?,
+    selectedEndDate: Long?,
+    onOpenDatePicker: () -> Unit,
+    filterActionId: String,
+    onActionIdChange: (String) -> Unit,
+    filterCompletionRate: String,
+    onCompletionRateChange: (String) -> Unit,
+    onResetFilters: () -> Unit,
+    onShowFilterScreen: () -> Unit
+) {
+    val total = activities.size
+    val effectiveStatusList = statusList.ifEmpty {
+        listOf(Status(1, "assigned"), Status(2, "in progress"), Status(3, "finished"), Status(4, "cancelled"))
+    }
+
+    val segments = effectiveStatusList.map { status ->
+        val count = activities.count { it.actionStatus == status.id }
+        val percentage = if (total > 0) (count * 100) / total else 0
+        DashboardSegment(
+            label = status.name.uppercase(),
+            count = count,
+            percentage = percentage,
+            color = Utils.getStatusColor(status.name),
+            onClick = { onStatusChange(status.name) }
         )
     }
+
+    Surface(
+        color = Color.White,
+        modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 1f)
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.Top
+        ) {
+            // Left Side: Large Donut Chart
+            MultiSegmentCircularProgress(
+                segments = segments,
+                totalValue = total.toString(),
+                totalLabel = "ACTIONS",
+                onTotalClick = { onStatusChange("All") },
+                modifier = Modifier.size(160.dp).padding(8.dp)
+            )
+
+            Spacer(Modifier.width(32.dp))
+
+            // Right Side: Filters Title, Search, and Chips
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { onShowFilterScreen() }
+                    ) {
+                        Text(
+                            "Filters",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = DarkBlueGray
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Default.Add, contentDescription = "Add Filter", tint = DarkBlueGray)
+                    }
+
+                    IconButton(onClick = onResetFilters) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Reset Filters", tint = MutedBlue)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // Search Bar
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchChange,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    placeholder = { Text("Search actions...", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                    shape = RoundedCornerShape(26.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = SoftGray,
+                        unfocusedContainerColor = SoftGray,
+                        unfocusedBorderColor = BorderGray,
+                        focusedBorderColor = MutedBlue
+                    ),
+                    singleLine = true
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                // Active Filter Chips Container
+                Surface(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
+                    color = SoftGray,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, BorderGray)
+                ) {
+                    FlowRow(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (selectedStatus != "All") {
+                            FilterChipItem("Status: $selectedStatus") { onStatusChange("All") }
+                        }
+                        if (selectedPriority != "All") {
+                            FilterChipItem("Priority: $selectedPriority") { onPriorityChange("All") }
+                        }
+                        if (selectedStaff != "All") {
+                            FilterChipItem("Staff: $selectedStaff") { onStaffChange("All") }
+                        }
+                        if (filterActionId.isNotEmpty()) {
+                            FilterChipItem("ID: $filterActionId") { onActionIdChange("") }
+                        }
+                        if (filterCompletionRate.isNotEmpty()) {
+                            FilterChipItem("Rate: $filterCompletionRate%") { onCompletionRateChange("") }
+                        }
+                        if (selectedChannel != "All") {
+                            FilterChipItem("Channel: $selectedChannel") { onChannelChange("All") }
+                        }
+                        if (selectedCategory != "All") {
+                            FilterChipItem("Category: $selectedCategory") { onCategoryChange("All") }
+                        }
+                        if (selectedStartDate != null) {
+                            FilterChipItem("Date Range Active") { onResetFilters() } // Simplified for now
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
+
+@Composable
+fun FilterChipItem(label: String, onRemove: () -> Unit) {
+    Surface(
+        color = Color.White,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, BorderGray),
+        modifier = Modifier.height(32.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = DarkBlueGray
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Default.Close,
+                contentDescription = "Remove",
+                modifier = Modifier.size(14.dp).clickable { onRemove() },
+                tint = Color.Gray
+            )
+        }
+    }
+}
+
 
 
 
@@ -609,6 +677,27 @@ fun SectionHeading(title: String) {
 }
 
 @Composable
+fun DashboardTableHeader() {
+    Surface(
+        color = SoftGray,
+        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
+        modifier = Modifier.fillMaxWidth().height(44.dp),
+        border = BorderStroke(1.dp, BorderGray)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("ID", modifier = Modifier.weight(0.12f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
+            Text("DESCRIPTION", modifier = Modifier.weight(0.38f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
+            Text("PRIORITY", modifier = Modifier.weight(0.15f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
+            Text("STATUS", modifier = Modifier.weight(0.15f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
+            Text("TARGET DATE", modifier = Modifier.weight(0.2f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
+        }
+    }
+}
+
+@Composable
 fun ActivityItem(
     activity: Activity,
     users: List<User>,
@@ -632,297 +721,98 @@ fun ActivityItem(
     onOpenAttachment: (Attachment) -> Unit,
     onUpdateStaffProgress: (String, Int) -> Unit
 ) {
-    val rotationState by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f)
     val statusName = remember(activity.actionStatus, statusList) { activity.getStatusName(statusList) }
     val statusColor = Utils.getStatusColor(statusName)
-    val isOverdueAction = remember(activity.targetDate, statusName) { !listOf("finished", "cancelled").contains(statusName.lowercase()) && Utils.isOverdue(activity.targetDate) }
-    val isDueTodayAction = remember(activity.targetDate, statusName) { !listOf("finished", "cancelled").contains(statusName.lowercase()) && Utils.isDueToday(activity.targetDate) }
+    val priorityName = when(activity.priority) { 1 -> "High"; 3 -> "Low"; else -> "Medium" }
     val priorityColor = when(activity.priority) { 1 -> Color(0xFFE67E22); 3 -> Color(0xFF95A5A6); else -> MutedBlue }
 
-    var editingStaff by remember { mutableStateOf<String?>(null) }
-    var tempProgress by remember { mutableStateOf(0) }
-
-    val assignedToNames = remember(activity.assignedTo, staffList) {
-        activity.getAssignedToNames(staffList).joinToString(", ")
-    }
-
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth().clickable { onToggleExpansion() },
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isExpanded) 4.dp else 1.dp),
-        shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        color = Color.White,
+        border = BorderStroke(0.5.dp, BorderGray.copy(alpha = 0.5f))
     ) {
-        Row(modifier = Modifier.height(IntrinsicSize.Max)) {
-            Box(modifier = Modifier.fillMaxHeight().width(4.dp).background(statusColor))
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(activity.actionNumber, style = MaterialTheme.typography.labelMedium, color = MutedBlue, fontWeight = FontWeight.ExtraBold)
-                            if (activity.priority == 1) Surface(color = Color(0xFFE67E22), shape = RoundedCornerShape(4.dp)) { Text("URGENT", modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp) }
-                            if (isOverdueAction) Surface(color = Color(0xFFE74C3C).copy(alpha = 0.1f), shape = RoundedCornerShape(4.dp)) { Text("OVERDUE", modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFE74C3C), fontWeight = FontWeight.Bold, fontSize = 9.sp) }
-                            else if (isDueTodayAction) Surface(color = Color(0xFFF1C40F).copy(alpha = 0.1f), shape = RoundedCornerShape(4.dp)) { Text("DUE TODAY", modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFD4AC0D), fontWeight = FontWeight.Bold, fontSize = 9.sp) }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(activity.description, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DarkBlueGray, maxLines = if (isExpanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // ID Column
+                Text(
+                    activity.actionNumber,
+                    modifier = Modifier.weight(0.12f),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MutedBlue
+                )
 
-                        if (!isExpanded) {
-                            Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Person, null, modifier = Modifier.size(14.dp), tint = MutedBlue)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(assignedToNames.ifBlank { "Unassigned" }, style = MaterialTheme.typography.bodySmall, color = Color.Gray, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.DateRange, null, modifier = Modifier.size(14.dp), tint = MutedBlue)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(activity.targetDate, style = MaterialTheme.typography.bodySmall, color = if (isOverdueAction) Color(0xFFE74C3C) else Color.Gray, fontWeight = FontWeight.Medium)
-                                }
-                            }
-                        }
-                    }
+                // Description Column
+                Text(
+                    activity.description,
+                    modifier = Modifier.weight(0.38f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DarkBlueGray,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(color = SoftGray, shape = CircleShape) {
-                            IconButton(onClick = { onViewHistory(activity.actionNumber) }, modifier = Modifier.size(28.dp)) { Icon(Icons.AutoMirrored.Filled.List, "History", tint = MutedBlue, modifier = Modifier.size(16.dp)) }
-                        }
-                        Spacer(Modifier.width(6.6.dp))
-                        Surface(color = SoftGray, shape = CircleShape) {
-                            IconButton(onClick = { onEdit(activity) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Edit, "Edit", tint = MutedBlue, modifier = Modifier.size(16.dp)) }
-                        }
-                        Spacer(Modifier.width(6.6.dp))
-                        Surface(color = Color(0xFFE74C3C).copy(alpha = 0.1f), shape = CircleShape) {
-                            IconButton(onClick = { onDelete(activity) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Delete, "Delete", tint = Color(0xFFE74C3C), modifier = Modifier.size(16.dp)) }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Default.ArrowDropDown, null, modifier = Modifier.rotate(rotationState).size(24.dp), tint = Color.Gray)
-                    }
+                // Priority Column
+                Surface(
+                    color = priorityColor.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier.weight(0.15f).wrapContentWidth(Alignment.Start)
+                ) {
+                    Text(
+                        priorityName,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = priorityColor,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
-                AnimatedVisibility(visible = isExpanded) {
-                    Column(modifier = Modifier.padding(top = 16.dp)) {
-                        val rateInt = activity.completionRate.replace("%", "").toIntOrNull() ?: 0
-                        var editingAggregated by remember { mutableStateOf(false) }
-                        var tempAggregatedProgress by remember { mutableStateOf(rateInt) }
+                // Status Column
+                Surface(
+                    color = statusColor.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier.weight(0.15f).wrapContentWidth(Alignment.Start)
+                ) {
+                    Text(
+                        statusName.uppercase(),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
-                        Surface(color = SoftGray, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("AGGREGATED PROGRESS", style = MaterialTheme.typography.labelSmall, color = MutedBlue, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp)
-                                    
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (editingAggregated) {
-                                            Text("$tempAggregatedProgress%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
-                                            Spacer(Modifier.width(8.dp))
-                                            IconButton(onClick = { 
-                                                onUpdateStaffProgress("AGGREGATED", tempAggregatedProgress)
-                                                editingAggregated = false 
-                                            }, modifier = Modifier.size(20.dp)) {
-                                                Icon(Icons.Default.Check, null, tint = Color(0xFF27AE60), modifier = Modifier.size(16.dp))
-                                            }
-                                            IconButton(onClick = { editingAggregated = false }, modifier = Modifier.size(20.dp)) {
-                                                Icon(Icons.Default.Close, null, tint = Color(0xFFE74C3C), modifier = Modifier.size(16.dp))
-                                            }
-                                        } else {
-                                            Text(activity.completionRate, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.ExtraBold, color = if (rateInt >= 100) Color(0xFF27AE60) else DarkBlueGray)
-                                            Spacer(Modifier.width(8.dp))
-                                            IconButton(onClick = { 
-                                                tempAggregatedProgress = rateInt
-                                                editingAggregated = true 
-                                            }, modifier = Modifier.size(20.dp)) {
-                                                Icon(Icons.Default.Edit, null, tint = MutedBlue, modifier = Modifier.size(14.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                if (editingAggregated) {
-                                    Slider(
-                                        value = tempAggregatedProgress.toFloat(),
-                                        onValueChange = { tempAggregatedProgress = it.toInt() },
-                                        valueRange = 0f..100f,
-                                        modifier = Modifier.height(24.dp),
-                                        colors = SliderDefaults.colors(thumbColor = MutedBlue, activeTrackColor = MutedBlue)
-                                    )
-                                } else {
-                                    LinearProgressIndicator(
-                                        progress = { (rateInt / 100f).coerceIn(0f, 1f) },
-                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                                        color = if (rateInt >= 100) Color(0xFF27AE60) else MutedBlue,
-                                        trackColor = Color.White
-                                    )
-                                }
-                            }
+                // Date Column
+                Text(
+                    activity.targetDate,
+                    modifier = Modifier.weight(0.2f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray
+                )
+            }
+
+            if (isExpanded) {
+                Box(modifier = Modifier.fillMaxWidth().background(SoftGray.copy(alpha = 0.3f)).padding(16.dp)) {
+                    Column {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            IconButton(onClick = { onViewHistory(activity.actionNumber) }) { Icon(Icons.AutoMirrored.Filled.List, null, tint = MutedBlue) }
+                            IconButton(onClick = { onEdit(activity) }) { Icon(Icons.Default.Edit, null, tint = MutedBlue) }
+                            IconButton(onClick = { onDelete(activity) }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFE74C3C)) }
                         }
-
-                        if (activity.assignedTo.isNotEmpty()) {
-                            SectionHeading("CONTRIBUTION TRACKING")
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                activity.assignedTo.forEach { staffId ->
-                                    val progress = activity.staffProgress[staffId] ?: 0
-                                    val staffName = staffList.find { it.id.trim() == staffId.trim() }?.fullName ?: staffId
-                                    
-                                    val isMe = if (currentUser == null) {
-                                        staffId.equals("Anonymous", ignoreCase = true) || staffName.equals("Anonymous", ignoreCase = true)
-                                    } else {
-                                        currentUser.fullName.equals(staffName, ignoreCase = true) || currentUser.staffId == staffId
-                                    }
-                                    
-                                    val isAdmin = currentUser?.let { user ->
-                                        roleList.find { it.id == user.roleId }?.name?.lowercase()?.contains("admin") == true
-                                    } ?: false
-                                    val canEdit = isMe || isAdmin
-                                    val isEditing = editingStaff == staffId
-
-                                    Column {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(staffName, style = MaterialTheme.typography.labelMedium, fontWeight = if (isMe) FontWeight.Bold else FontWeight.Medium, color = if (isMe) MutedBlue else DarkBlueGray)
-                                            if (isMe) Text(" (YOU)", style = MaterialTheme.typography.labelSmall, color = MutedBlue, fontWeight = FontWeight.Bold)
-                                            Spacer(Modifier.weight(1f))
-                                            Text(if (isEditing) "$tempProgress%" else "$progress%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-
-                                            if (canEdit) {
-                                                if (isEditing) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                        TextButton(
-                                                            onClick = {
-                                                                onUpdateStaffProgress(staffId, tempProgress)
-                                                                editingStaff = null
-                                                            },
-                                                            contentPadding = PaddingValues(horizontal = 8.dp)
-                                                        ) {
-                                                            Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp))
-                                                            Spacer(Modifier.width(4.dp))
-                                                            Text("Apply", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                                        }
-                                                        IconButton(onClick = { editingStaff = null }, modifier = Modifier.size(24.dp)) {
-                                                            Icon(Icons.Default.Close, "Cancel", tint = Color(0xFFE74C3C), modifier = Modifier.size(16.dp))
-                                                        }
-                                                    }
-                                                } else {
-                                                    Button(
-                                                        onClick = {
-                                                            editingStaff = staffId
-                                                            tempProgress = progress
-                                                        },
-                                                        modifier = Modifier.height(28.dp),
-                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                                        shape = RoundedCornerShape(6.dp),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = MutedBlue.copy(alpha = 0.1f), contentColor = MutedBlue)
-                                                    ) {
-                                                        Icon(Icons.Default.Edit, null, modifier = Modifier.size(14.dp))
-                                                        Spacer(Modifier.width(6.6.dp))
-                                                        Text("Update Progress", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        if (isEditing) {
-                                            Slider(
-                                                value = tempProgress.toFloat(),
-                                                onValueChange = { tempProgress = it.toInt() },
-                                                valueRange = 0f..100f,
-                                                modifier = Modifier.height(24.dp),
-                                                colors = SliderDefaults.colors(thumbColor = MutedBlue, activeTrackColor = MutedBlue)
-                                            )
-                                        } else {
-                                            LinearProgressIndicator(
-                                                progress = { progress / 100f },
-                                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(4.dp).clip(CircleShape),
-                                                color = if (canEdit) MutedBlue else MutedBlue.copy(alpha = 0.6f),
-                                                trackColor = SoftGray
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        SectionHeading("CORE INFORMATION")
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                DetailItem("Status", statusName.uppercase(), Icons.Default.Star, statusColor)
-                                DetailItem("Assigned To", assignedToNames, Icons.Default.Person)
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                DetailItem("Priority", Utils.getPriorityName(activity.priority), Icons.Default.Warning, priorityColor)
-                                DetailItem("Deadline", activity.targetDate, Icons.Default.DateRange, if (isOverdueAction) Color(0xFFE74C3C) else MutedBlue)
-                            }
-                        }
-
-                        SectionHeading("ORIGIN & CATEGORY")
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                val assignedByText = if (activity.assignedByName.isNotEmpty() || activity.assignedById.isNotEmpty()) {
-                                    activity.assignedByName.ifBlank { activity.assignedById }
-                                } else "Administrative"
-                                val channelName = channelList.find { it.id == activity.channel }?.name ?: activity.channel.toString()
-                                val subChannelName = subChannelList.find { it.id == activity.subChannel }?.name ?: activity.subChannel.toString()
-                                DetailItem("Assigned By", assignedByText, Icons.Default.AccountCircle)
-                                DetailItem("Channel", "$channelName ($subChannelName)", Icons.Default.Info)
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                val updaterName = if (activity.lastUpdatedBy.equals("Anonymous", ignoreCase = true)) "Anonymous (Guest)" 
-                                                  else users.find { it.staffId.trim() == activity.lastUpdatedBy.trim() }?.fullName ?: activity.lastUpdatedBy
-                                if (updaterName.isNotEmpty()) DetailItem("Last Update", updaterName, Icons.Default.Edit)
-                                val categoryName = categoryList.find { it.id == activity.category }?.name ?: activity.category.toString()
-                                val subCategoryName = subCategoryList.find { it.id == activity.subCategory }?.name ?: activity.subCategory.toString()
-                                val subCategory2Name = subCategory2List.find { it.id == activity.subCategory2 }?.name ?: activity.subCategory2.toString()
-                                DetailItem("Category", "$categoryName > $subCategoryName", Icons.AutoMirrored.Filled.List)
-                                DetailItem("Sub-Category 2", subCategory2Name, Icons.AutoMirrored.Filled.List)
-                            }
-                        }
-
+                        
+                        val assignedToNames = activity.getAssignedToNames(staffList).joinToString(", ")
+                        DetailItem("Assigned To", assignedToNames.ifBlank { "Unassigned" }, Icons.Default.Person)
+                        
+                        val channelName = channelList.find { it.id == activity.channel }?.name ?: "N/A"
+                        DetailItem("Channel", channelName, Icons.Default.Info)
+                        
                         if (activity.actionResponse.isNotEmpty()) {
-                            SectionHeading("RESPONSE")
-                            Surface(color = Color(0xFFF1F4F7), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(activity.actionResponse, style = MaterialTheme.typography.bodySmall, color = DarkBlueGray, lineHeight = 18.sp)
-                                }
-                            }
-                        }
-
-                        if (!history.isNullOrEmpty()) {
-                            SectionHeading("ACTION HISTORY")
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                                history.take(5).forEach { record ->
-                                    val creatorName = staffList.find { it.id.trim() == record.createdBy.trim() }?.fullName ?: record.createdBy
-                                    Surface(color = SoftGray, shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                        Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text("Progress: ${record.completionRate}%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MutedBlue)
-                                                Text("Modified by $creatorName", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-                                            }
-                                            Text(record.updatedAt, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-                                        }
-                                    }
-                                }
-                                TextButton(onClick = { onViewHistory(activity.actionNumber) }, modifier = Modifier.align(Alignment.End)) {
-                                    Text("View Full History", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MutedBlue)
-                                }
-                            }
-                        }
-
-                        SectionHeading("ATTACHMENTS")
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Files (${activity.attachments.size})", style = MaterialTheme.typography.bodySmall, color = Color.Gray, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { onAddAttachment(activity.actionNumber) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                                Icon(Icons.Default.Add, null, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Add File", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-
-                        if (activity.attachments.isNotEmpty()) {
-                            Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                activity.attachments.forEach { attachment ->
-                                    AttachmentItem(
-                                        attachment = attachment,
-                                        onClick = { onOpenAttachment(attachment) },
-                                        onDelete = { onDeleteAttachment(attachment.attachmentId) }
-                                    )
-                                }
-                            }
+                            Spacer(Modifier.height(8.dp))
+                            SectionHeading("Response")
+                            Text(activity.actionResponse, style = MaterialTheme.typography.bodySmall, color = DarkBlueGray)
                         }
                     }
                 }

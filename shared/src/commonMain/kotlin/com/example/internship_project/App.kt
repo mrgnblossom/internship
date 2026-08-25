@@ -27,7 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import internship_project.shared.generated.resources.*
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
@@ -53,7 +52,6 @@ fun App() {
         val listState = rememberLazyListState()
         val snackbarHostState = remember { SnackbarHostState() }
         
-        val exportInitiatedMsg = stringResource(Res.string.export_initiated)
 
         if (viewModel.currentScreen == Screen.Login) {
             LoginScreen(
@@ -237,81 +235,33 @@ fun App() {
                                     ActivityDashboard(
                                         activities = viewModel.getScopeFilteredActivities(),
                                         statusList = viewModel.statusList,
-                                        showPercentages = viewModel.showDashboardPercentages,
-                                        onTogglePercentages = { viewModel.showDashboardPercentages = it },
-                                        onStatusSelect = { status: String -> viewModel.selectedStatus = status }
-                                    )
-
-                                    PriorityFilterBar(
-                                        selectedPriority = viewModel.selectedPriority,
-                                        onPrioritySelect = { priority: String ->
-                                            if (priority != "All" && viewModel.selectedStatus == "Urgent") {
-                                                viewModel.selectedStatus = "All"
-                                            }
-                                            viewModel.selectedPriority = priority
-                                        }
-                                    )
-
-                                    FilterBar(
                                         searchQuery = viewModel.searchQuery,
-                                        onSearchChange = { query: String -> viewModel.searchQuery = query },
+                                        onSearchChange = { viewModel.searchQuery = it },
                                         selectedStatus = viewModel.selectedStatus,
-                                        onStatusChange = { status: String -> viewModel.selectedStatus = status },
+                                        onStatusChange = { viewModel.selectedStatus = it },
                                         selectedStaff = viewModel.selectedStaff,
-                                        onStaffChange = { staff: String -> viewModel.selectedStaff = staff },
-                                        selectedSortOrder = viewModel.selectedSortOrder,
-                                        onSortOrderChange = { order: String -> viewModel.selectedSortOrder = order },
-                                        startDate = viewModel.selectedStartDate,
-                                        endDate = viewModel.selectedEndDate,
-                                        onOpenDatePicker = { showDateFilterDialog = true },
+                                        onStaffChange = { viewModel.selectedStaff = it },
+                                        selectedPriority = viewModel.selectedPriority,
+                                        onPriorityChange = { viewModel.selectedPriority = it },
                                         selectedChannel = viewModel.selectedChannel,
-                                        onChannelChange = { ch ->
-                                            viewModel.selectedChannel = ch
-                                            viewModel.selectedSubChannel = "All"
-                                        },
-                                        channelOptions = listOf("All") + viewModel.channelList.map { it.name },
+                                        onChannelChange = { viewModel.selectedChannel = it },
                                         selectedSubChannel = viewModel.selectedSubChannel,
                                         onSubChannelChange = { viewModel.selectedSubChannel = it },
-                                        subChannelOptions = listOf("All") + viewModel.subChannelList.asSequence()
-                                            .filter { sub -> (viewModel.selectedChannel == "All") || (viewModel.channelList.find { it.name == viewModel.selectedChannel }?.id == sub.channelId) }
-                                            .map { it.name }.toList(),
                                         selectedCategory = viewModel.selectedCategory,
-                                        onCategoryChange = { cat ->
-                                            viewModel.selectedCategory = cat
-                                            viewModel.selectedSubCategoryFilter = "All"
-                                        },
-                                        categoryOptions = listOf("All") + viewModel.categoryList.map { it.name },
+                                        onCategoryChange = { viewModel.selectedCategory = it },
                                         selectedSubCategory = viewModel.selectedSubCategoryFilter,
                                         onSubCategoryChange = { viewModel.selectedSubCategoryFilter = it },
-                                        subCategoryOptions = listOf("All") + viewModel.subCategoryList.asSequence()
-                                            .filter { sub -> (viewModel.selectedCategory == "All") || (viewModel.categoryList.find { it.name == viewModel.selectedCategory }?.id == sub.categoryId) }
-                                            .map { it.name }.toList(),
                                         selectedSubCategory2 = viewModel.selectedSubCategory2Filter,
                                         onSubCategory2Change = { viewModel.selectedSubCategory2Filter = it },
-                                        subCategory2Options = listOf("All") + viewModel.subCategory2List.asSequence()
-                                            .filter { sub2 -> (viewModel.selectedSubCategoryFilter == "All") || (viewModel.subCategoryList.find { it.name == viewModel.selectedSubCategoryFilter }?.id == sub2.subCategoryId) }
-                                            .map { it.name }.toList(),
-                                        statusOptions = listOf(stringResource(Res.string.filter_all), stringResource(Res.string.filter_overdue), stringResource(Res.string.filter_due_today), stringResource(Res.string.filter_urgent)) + (if (viewModel.statusList.isEmpty()) listOf(stringResource(Res.string.status_assigned), stringResource(Res.string.status_in_progress), stringResource(Res.string.status_finished)) else viewModel.statusList.map { it.name }),
-                                        staffOptions = listOf(stringResource(Res.string.filter_all)) + viewModel.staffList.map { it.fullName },
-                                        onReset = { viewModel.resetFilters() },
-                                        onExport = {
-                                            val filtered = viewModel.getFilteredActivities()
-                                            val csvContent = Utils.convertToCSV(
-                                                filtered, 
-                                                viewModel.userCredentials, 
-                                                viewModel.staffList,
-                                                viewModel.statusList,
-                                                viewModel.channelList, 
-                                                viewModel.subChannelList,
-                                                viewModel.categoryList,
-                                                viewModel.subCategoryList,
-                                                viewModel.subCategory2List
-                                            )
-                                            getPlatform().saveFile("exported_actions.csv", csvContent)
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar(exportInitiatedMsg)
-                                            }
-                                        }
+                                        selectedStartDate = viewModel.selectedStartDate,
+                                        selectedEndDate = viewModel.selectedEndDate,
+                                        onOpenDatePicker = { showDateFilterDialog = true },
+                                        filterActionId = viewModel.filterActionId,
+                                        onActionIdChange = { viewModel.filterActionId = it },
+                                        filterCompletionRate = viewModel.filterCompletionRate,
+                                        onCompletionRateChange = { viewModel.filterCompletionRate = it },
+                                        onResetFilters = { viewModel.resetFilters() },
+                                        onShowFilterScreen = { viewModel.currentScreen = Screen.Filter }
                                     )
 
                                     Box(modifier = Modifier.weight(1f)) {
@@ -334,9 +284,12 @@ fun App() {
                                             LazyColumn(
                                                 state = listState,
                                                 modifier = Modifier.fillMaxSize(),
-                                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
                                             ) {
+                                                item {
+                                                    DashboardTableHeader()
+                                                    Spacer(Modifier.height(8.dp))
+                                                }
                                                 itemsIndexed(
                                                     items = filteredActivities,
                                                     key = { _, activity -> activity.actionNumber }
@@ -623,39 +576,6 @@ fun App() {
     }
 }
 
-@Composable
-fun PriorityFilterBar(
-    selectedPriority: String,
-    onPrioritySelect: (String) -> Unit
-) {
-    val priorities = listOf("All", "High", "Medium", "Low")
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        priorities.forEach { priority ->
-            val isSelected = selectedPriority == priority
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onPrioritySelect(priority) },
-                shape = RoundedCornerShape(8.dp),
-                color = if (isSelected) Color(0xFF5F7D95) else Color(0xFFF5F7F9),
-                border = BorderStroke(1.dp, if (isSelected) Color(0xFF5F7D95) else Color(0xFFE0E6E9))
-            ) {
-                Text(
-                    text = priority,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) Color.White else Color(0xFF2C3E50)
-                )
-            }
-        }
-    }
-}
-
-// Extension to allow scaling of Switch
 @Composable
 fun Switch(
     checked: Boolean,
