@@ -36,12 +36,14 @@ class ApiService {
     private val subChannelsUrl = "http://$host:$port/sub_channels"
     private val categoriesUrl = "http://$host:$port/categories"
     private val subCategoriesUrl = "http://$host:$port/sub_categories"
-    private val credentialsUrl = "http://$host:$port/credentials"
+    private val subCategory2Url = "http://$host:$port/sub_category_2"
     private val priorityUrl = "http://$host:$port/priority"
     private val attachmentsUrl = "http://$host:$port/attachments"
     private val assignedByUrl = "http://$host:$port/assigned_by"
     private val priorityValuesUrl = "http://$host:$port/priority_values"
     private val historyUrl = "http://$host:$port/action_history"
+    private val roleUrl = "http://$host:$port/role"
+    private val staffRoleUrl = "http://$host:$port/staff_role"
 
     suspend fun getPriorityValues(): List<PriorityValue> {
         return try {
@@ -112,11 +114,18 @@ class ApiService {
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
 
         return try {
-            val element = json.parseToJsonElement(bodyString)
-            if (element is JsonArray) {
-                json.decodeFromJsonElement<List<AssignedBy>>(element)
-            } else {
-                emptyList()
+            when (val element = json.parseToJsonElement(bodyString)) {
+                is JsonObject -> {
+                    if (element.containsKey("assigned_by")) {
+                        json.decodeFromJsonElement<List<AssignedBy>>(element["assigned_by"]!!)
+                    } else {
+                        emptyList()
+                    }
+                }
+                is JsonArray -> {
+                    json.decodeFromJsonElement<List<AssignedBy>>(element)
+                }
+                else -> emptyList()
             }
         } catch (_: Exception) {
             emptyList()
@@ -147,7 +156,7 @@ class ApiService {
         }
     }
 
-    suspend fun getStatusList(): List<String> {
+    suspend fun getStatusList(): List<Status> {
         val response = try { client.get(statusUrl) } catch (_: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
@@ -156,13 +165,13 @@ class ApiService {
             when (val element = json.parseToJsonElement(bodyString)) {
                 is JsonObject -> {
                     if (element.containsKey("status")) {
-                        json.decodeFromJsonElement<List<String>>(element["status"]!!)
+                        json.decodeFromJsonElement<List<Status>>(element["status"]!!)
                     } else {
                         emptyList()
                     }
                 }
                 is JsonArray -> {
-                    json.decodeFromJsonElement<List<String>>(element)
+                    json.decodeFromJsonElement<List<Status>>(element)
                 }
                 else -> emptyList()
             }
@@ -267,22 +276,70 @@ class ApiService {
         }
     }
 
-    suspend fun getUsers(): List<User> {
-        val response = try { client.get(credentialsUrl) } catch (_: Exception) { return emptyList() }
+    suspend fun getSubCategories2(): List<SubCategory2> {
+        val response = try { client.get(subCategory2Url) } catch (_: Exception) { return emptyList() }
         val bodyString = response.bodyAsText().trim()
         if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
 
         return try {
             when (val element = json.parseToJsonElement(bodyString)) {
                 is JsonObject -> {
-                    if (element.containsKey("credentials")) {
-                        json.decodeFromJsonElement<List<User>>(element["credentials"]!!)
+                    if (element.containsKey("sub_category_2")) {
+                        json.decodeFromJsonElement<List<SubCategory2>>(element["sub_category_2"]!!)
                     } else {
                         emptyList()
                     }
                 }
                 is JsonArray -> {
-                    json.decodeFromJsonElement<List<User>>(element)
+                    json.decodeFromJsonElement<List<SubCategory2>>(element)
+                }
+                else -> emptyList()
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun getRoles(): List<Role> {
+        val response = try { client.get(roleUrl) } catch (_: Exception) { return emptyList() }
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
+
+        return try {
+            when (val element = json.parseToJsonElement(bodyString)) {
+                is JsonObject -> {
+                    if (element.containsKey("role")) {
+                        json.decodeFromJsonElement<List<Role>>(element["role"]!!)
+                    } else {
+                        emptyList()
+                    }
+                }
+                is JsonArray -> {
+                    json.decodeFromJsonElement<List<Role>>(element)
+                }
+                else -> emptyList()
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun getStaffRoles(): List<StaffRole> {
+        val response = try { client.get(staffRoleUrl) } catch (_: Exception) { return emptyList() }
+        val bodyString = response.bodyAsText().trim()
+        if (bodyString.isEmpty() || !response.status.isSuccess()) return emptyList()
+
+        return try {
+            when (val element = json.parseToJsonElement(bodyString)) {
+                is JsonObject -> {
+                    if (element.containsKey("staff_role")) {
+                        json.decodeFromJsonElement<List<StaffRole>>(element["staff_role"]!!)
+                    } else {
+                        emptyList()
+                    }
+                }
+                is JsonArray -> {
+                    json.decodeFromJsonElement<List<StaffRole>>(element)
                 }
                 else -> emptyList()
             }
@@ -342,10 +399,47 @@ class ApiService {
         }
     }
 
+    suspend fun addHistoryRecord(record: ActionHistory) {
+        client.post(historyUrl) {
+            contentType(ContentType.Application.Json)
+            setBody(record)
+        }
+    }
+
     suspend fun addActivity(activity: Activity) {
         client.post(baseUrl) {
             contentType(ContentType.Application.Json)
             setBody(activity)
+        }
+    }
+
+    suspend fun addAssignedBy(assignedBy: AssignedBy) {
+        client.post(assignedByUrl) {
+            contentType(ContentType.Application.Json)
+            setBody(assignedBy)
+        }
+    }
+
+    suspend fun updateAssignedBy(assignedBy: AssignedBy) {
+        val targetId = assignedBy.id.ifBlank { assignedBy.actionNumber }
+        client.put("$assignedByUrl/$targetId") {
+            contentType(ContentType.Application.Json)
+            setBody(assignedBy)
+        }
+    }
+    
+    suspend fun addPriority(priorityInfo: PriorityInfo) {
+        client.post(priorityUrl) {
+            contentType(ContentType.Application.Json)
+            setBody(priorityInfo)
+        }
+    }
+    
+    suspend fun updatePriority(priorityInfo: PriorityInfo) {
+        val targetId = priorityInfo.id.ifBlank { priorityInfo.actionNumber }
+        client.put("$priorityUrl/$targetId") {
+            contentType(ContentType.Application.Json)
+            setBody(priorityInfo)
         }
     }
 
@@ -364,7 +458,8 @@ class ApiService {
 
 
     suspend fun updateActivity(activity: Activity) {
-        client.put("$baseUrl/${activity.actionNumber}") {
+        val targetId = activity.id.ifBlank { activity.actionNumber }
+        client.put("$baseUrl/$targetId") {
             contentType(ContentType.Application.Json)
             setBody(activity)
         }

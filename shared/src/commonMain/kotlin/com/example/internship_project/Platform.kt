@@ -3,6 +3,7 @@ package com.example.internship_project
 interface Platform {
     val name: String
     val currentDate: String // Format: dd/mm/yyyy
+    val currentDateTime: String // Format: dd/mm/yyyy HH:mm:ss
     fun saveFile(fileName: String, content: String)
     fun pickFile(): SelectedFile?
     fun openFile(path: String)

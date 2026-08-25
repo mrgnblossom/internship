@@ -1,18 +1,44 @@
 package com.example.internship_project
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+// import kotlinx.serialization.Transient (Removed as it is no longer used)
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.*
 
 enum class Screen {
     Login,
+    Filter,
     Dashboard,
     ActivityForm,
     Attachments,
     FileViewer,
     ActionHistory
+}
+
+/**
+ * Serializer that handles both String and Int types for numeric fields.
+ */
+object FlexibleIntSerializer : KSerializer<Int> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("FlexibleInt", PrimitiveKind.INT)
+    override fun serialize(encoder: Encoder, value: Int) = encoder.encodeInt(value)
+    override fun deserialize(decoder: Decoder): Int {
+        val element = (decoder as? JsonDecoder)?.decodeJsonElement()
+        return when (element) {
+            is JsonPrimitive -> {
+                if (element.isString) element.content.toIntOrNull() ?: 0
+                else element.intOrNull ?: 0
+            }
+            else -> 0
+        }
+    }
 }
 
 /**
@@ -22,7 +48,25 @@ object FlexibleStringListSerializer : JsonTransformingSerializer<List<String>>(
     ListSerializer(String.serializer())
 ) {
     override fun transformDeserialize(element: JsonElement): JsonElement {
-        return element as? JsonArray ?: JsonArray(listOf(element))
+        if (element is JsonArray) return element
+        if (element is JsonPrimitive && element.isString) {
+            val content = element.content
+            if (content.contains(",")) {
+                return JsonArray(content.split(",").map { JsonPrimitive(it.trim()) })
+            }
+        }
+        return JsonArray(listOf(element))
+    }
+
+    override fun transformSerialize(element: JsonElement): JsonElement {
+        if (element is JsonArray) {
+            val strings = element.mapNotNull { 
+                (it as? JsonPrimitive)?.contentOrNull
+            }
+            if (strings.isEmpty()) return JsonPrimitive("")
+            return JsonPrimitive(strings.joinToString(", "))
+        }
+        return element
     }
 }
 
@@ -71,12 +115,15 @@ object FlexibleAttachmentListSerializer : JsonTransformingSerializer<List<Attach
 
 @Serializable
 data class User(
-    @SerialName("staff_id") val staffId: String,
-    @SerialName("assigned_to") val name: String,
-    val role: String,
-    val email: String,
-    val password: String
-)
+    @SerialName("staff_id") val staffId: String = "",
+    val name: String = "",
+    val surname: String = "",
+    @SerialName("mail_address") val mailAddress: String = "",
+    @SerialName("role_id") @Serializable(with = FlexibleIntSerializer::class) val roleId: Int = 0,
+    val password: String = ""
+) {
+    val fullName: String get() = "$name $surname".trim()
+}
 
 @Serializable
 data class Attachment(
@@ -92,37 +139,49 @@ data class Attachment(
 
 @Serializable
 data class Staff(
-    val id: String,
-    val name: String
-)
+    val id: String = "",
+    val name: String = "",
+    val surname: String = "",
+    @SerialName("mail_address") val mailAddress: String = "",
+    val password: String = "",
+    @SerialName("is_active") val isActive: Boolean = true
+) {
+    val fullName: String get() = "$name $surname".trim()
+}
 
 @Serializable
 data class Activity(
+    val id: String = "",
     @SerialName("action_number")
-    val actionNumber: String,
+    val actionNumber: String = "",
     
-    @Serializable(with = FlexibleStringListSerializer::class)
-    @SerialName("assigned_to")
-    val assignedTo: List<String>, 
-    
-    val description: String,
-    val channel: Int,
+    val description: String = "",
+    @Serializable(with = FlexibleIntSerializer::class)
+    val channel: Int = 0,
     @SerialName("sub_channel")
-    val subChannel: Int,
-    val category: Int,
+    @Serializable(with = FlexibleIntSerializer::class)
+    val subChannel: Int = 0,
+    @Serializable(with = FlexibleIntSerializer::class)
+    val category: Int = 0,
     @SerialName("sub_category")
-    val subCategory: Int,
+    @Serializable(with = FlexibleIntSerializer::class)
+    val subCategory: Int = 0,
     @SerialName("sub_category_2")
-    val subCategory2: String,
+    @Serializable(with = FlexibleIntSerializer::class)
+    val subCategory2: Int = 0,
     @SerialName("completion_rate")
-    val completionRate: String,
+    val completionRate: String = "0%",
     @SerialName("action_status")
-    val actionStatus: String,
+    @Serializable(with = FlexibleIntSerializer::class)
+    val actionStatus: Int = 1,
     @SerialName("target_date")
-    val targetDate: String,
+    val targetDate: String = "",
     @SerialName("action_response")
-    val actionResponse: String,
+    val actionResponse: String = "",
     
+    @SerialName("assigned_to")
+    val assignedTo: List<String> = emptyList(),
+
     val priority: Int = 2,
     
     @SerialName("last_updated_by")
@@ -163,6 +222,13 @@ data class Activity(
     fun getAssignedToNames(staffList: List<Staff>): List<String> {
         return assignedTo.resolveStaffNames(staffList)
     }
+
+    /**
+     * Returns the name of the status using the provided status list.
+     */
+    fun getStatusName(statusList: List<Status>): String {
+        return statusList.find { it.id == actionStatus }?.name ?: "assigned"
+    }
 }
 
 /**
@@ -170,45 +236,69 @@ data class Activity(
  */
 fun List<String>.resolveStaffNames(staffList: List<Staff>): List<String> {
     return this.map { idOrName ->
-        staffList.find { it.id.trim().equals(idOrName.trim(), ignoreCase = true) }?.name ?: idOrName
+        staffList.find { it.id.trim().equals(idOrName.trim(), ignoreCase = true) }?.fullName ?: idOrName
     }
 }
 
 @Serializable
 data class PriorityInfo(
-    @SerialName("action_number") val actionNumber: String,
-    val priority: Int
+    val id: String = "",
+    @SerialName("action_number") val actionNumber: String = "",
+    @Serializable(with = FlexibleIntSerializer::class)
+    val priority: Int = 2
 )
 
 @Serializable
 data class AssignedBy(
-    @SerialName("action_number") val actionNumber: String,
-    @SerialName("assigned_by_id") val assignedById: String,
-    @SerialName("assigned_by_name") val assignedByName: String
+    val id: String = "",
+    @SerialName("action_number") val actionNumber: String = "",
+    @SerialName("assigned_by_id") val assignedById: String = "",
+    @SerialName("assigned_by_name") val assignedByName: String = "",
+    @Serializable(with = FlexibleStringListSerializer::class)
+    @SerialName("assigned_to") val assignedTo: List<String> = emptyList()
 )
 
 @Serializable
-data class Channel(val id: Int, val name: String)
+data class Channel(@Serializable(with = FlexibleIntSerializer::class) val id: Int = 0, val name: String = "")
 
 @Serializable
-data class SubChannel(val id: Int, @SerialName("channel_Id") val channelId: Int, val name: String)
+data class SubChannel(@Serializable(with = FlexibleIntSerializer::class) val id: Int = 0, @SerialName("channel_Id") @Serializable(with = FlexibleIntSerializer::class) val channelId: Int = 0, val name: String = "")
 
 @Serializable
-data class Category(val id: Int, val name: String)
+data class Category(@Serializable(with = FlexibleIntSerializer::class) val id: Int = 0, val name: String = "")
 
 @Serializable
-data class SubCategory(val id: Int, @SerialName("category_id") val categoryId: Int, val name: String)
+data class SubCategory(@Serializable(with = FlexibleIntSerializer::class) val id: Int = 0, @SerialName("category_id") @Serializable(with = FlexibleIntSerializer::class) val categoryId: Int = 0, val name: String = "")
 
 @Serializable
-data class PriorityValue(val id: Int, val name: String)
+data class SubCategory2(@Serializable(with = FlexibleIntSerializer::class) val id: Int = 0, @SerialName("sub_category_id") @Serializable(with = FlexibleIntSerializer::class) val subCategoryId: Int = 0, val name: String = "")
+
+@Serializable
+data class Status(@Serializable(with = FlexibleIntSerializer::class) val id: Int = 0, val name: String = "")
+
+@Serializable
+data class PriorityValue(@Serializable(with = FlexibleIntSerializer::class) val id: Int = 0, val name: String = "")
+
+@Serializable
+data class Role(@Serializable(with = FlexibleIntSerializer::class) val id: Int = 0, val name: String = "")
+
+@Serializable
+data class StaffRole(
+    val id: Int = 0,
+    @SerialName("staff_id") val staffId: String = "",
+    @SerialName("role_id") @Serializable(with = FlexibleIntSerializer::class) val roleId: Int = 0,
+    @SerialName("start_date") val startDate: String = "",
+    @SerialName("end_date") val endDate: String? = null
+)
 
 @Serializable
 data class ActionHistory(
-    val id: Long,
-    @SerialName("action_id") val actionId: String,
-    @SerialName("created_at") val createdAt: String,
-    @SerialName("created_by") val createdBy: String,
-    @SerialName("updated_at") val updatedAt: String,
-    @SerialName("updated_by") val updatedBy: String,
-    @SerialName("completion_rate") val completionRate: Int
+    val id: Long = 0L,
+    @SerialName("action_id") val actionId: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("created_by") val createdBy: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
+    @SerialName("updated_by") val updatedBy: String = "",
+    @Serializable(with = FlexibleIntSerializer::class)
+    @SerialName("completion_rate") val completionRate: Int = 0
 )

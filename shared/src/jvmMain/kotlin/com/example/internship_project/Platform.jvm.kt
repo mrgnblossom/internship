@@ -1,6 +1,7 @@
 package com.example.internship_project
 
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.io.File
 import java.awt.FileDialog
@@ -12,6 +13,8 @@ class JVMPlatform: Platform {
     override val name: String = "Java ${System.getProperty("java.version")}"
     override val currentDate: String
         get() = LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+    override val currentDateTime: String
+        get() = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"))
 
     override fun saveFile(fileName: String, content: String) {
         try {

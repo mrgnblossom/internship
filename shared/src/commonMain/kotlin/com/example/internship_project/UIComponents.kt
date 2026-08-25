@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -146,10 +147,10 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
                         val trimmedEmail = email.trim()
                         val trimmedPass = password.trim()
                         val user = users.find {
-                            it.email.trim().equals(trimmedEmail, ignoreCase = true) &&
+                            it.mailAddress.trim().equals(trimmedEmail, ignoreCase = true) &&
                             it.password.trim() == trimmedPass
                         }
-                        if (user != null) onLoginSuccess(user) else error = "Invalid email or password"
+                        if (user != null) onLoginSuccess(user) else error = "Invalid mail address or password"
                     },
                     modifier = Modifier.wrapContentSize().height(40.dp),
                     shape = RoundedCornerShape(10.dp),
@@ -182,31 +183,14 @@ fun LoginScreen(users: List<User>, onLoginSuccess: (User) -> Unit, onProceedAsGu
 }
 
 @Composable
-fun CircularHaloProgress(progress: Float, label: String, value: String, color: Color, onSelect: (() -> Unit)? = null, modifier: Modifier = Modifier) {
-    Box(contentAlignment = Alignment.Center, modifier = modifier.size(190.dp).then(if (onSelect != null) Modifier.clip(CircleShape).clickable { onSelect() } else Modifier)) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            val strokeWidth = 12.dp.toPx()
-            drawArc(color = Color.LightGray.copy(alpha = 0.2f), startAngle = 0f, sweepAngle = 360f, useCenter = false, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
-            drawArc(color = color, startAngle = -90f, sweepAngle = 360f * progress, useCenter = false, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val fontSize = if (value.length > 5) 24.sp else 36.sp
-            Text(value, style = MaterialTheme.typography.headlineLarge.copy(fontSize = fontSize), fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.Gray, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 8.dp), fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
 fun ActivityDashboard(
     activities: List<Activity>,
-    statusList: List<String>,
+    statusList: List<Status>,
     showPercentages: Boolean,
     onTogglePercentages: (Boolean) -> Unit,
     onStatusSelect: (String) -> Unit
 ) {
     val total = activities.size
-    val displayStatusList = statusList.ifEmpty { listOf("assigned", "in progress", "finished", "cancelled") }
 
     Surface(color = Color.White, modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 2f)) {
         Column {
@@ -229,32 +213,121 @@ fun ActivityDashboard(
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                displayStatusList.forEach { status ->
-                    val count = activities.count { it.actionStatus.equals(status, ignoreCase = true) }
+                val effectiveStatusList = statusList.ifEmpty {
+                    listOf(Status(1, "assigned"), Status(2, "in progress"), Status(3, "finished"), Status(4, "cancelled"))
+                }
+
+                effectiveStatusList.forEach { status ->
+                    val count = activities.count { it.actionStatus == status.id }
                     val percentage = if (total > 0) (count * 100) / total else 0
                     val displayValue = if (showPercentages) "$percentage%" else count.toString()
-                    CircularHaloProgress(if (total > 0) count.toFloat() / total else 0f, status.uppercase(), displayValue, Utils.getStatusColor(status), { onStatusSelect(status) })
+                    CircularHaloProgress(
+                        progress = if (total > 0) count.toFloat() / total else 0f,
+                        label = status.name.uppercase(),
+                        value = displayValue,
+                        color = Utils.getStatusColor(status.name)
+                    ) { 
+                        onStatusSelect(status.name) 
+                    }
                 }
-                val overdueCount = activities.count { !listOf("finished", "cancelled").contains(it.actionStatus.lowercase()) && Utils.isOverdue(it.targetDate) }
+
+                val overdueCount = activities.count {
+                    val statusName = it.getStatusName(statusList).lowercase()
+                    !listOf("finished", "cancelled").contains(statusName) && Utils.isOverdue(it.targetDate)
+                }
                 val highPriorityCount = activities.count {
-                    it.priority == 1 &&
-                            !listOf("finished", "cancelled").contains(it.actionStatus.lowercase())
+                    val statusName = it.getStatusName(statusList).lowercase()
+                    it.priority == 1 && !listOf("finished", "cancelled").contains(statusName)
                 }
                 if (overdueCount > 0) {
                     val percentage = (overdueCount * 100) / total.coerceAtLeast(1)
                     val displayValue = if (showPercentages) "$percentage%" else overdueCount.toString()
-                    CircularHaloProgress(overdueCount.toFloat() / total.coerceAtLeast(1), "OVERDUE", displayValue, Color(0xFFE74C3C), { onStatusSelect("Overdue") })
+                    CircularHaloProgress(
+                        progress = overdueCount.toFloat() / total.coerceAtLeast(1),
+                        label = "OVERDUE",
+                        value = displayValue,
+                        color = Color(0xFFE74C3C)
+                    ) { 
+                        onStatusSelect("Overdue") 
+                    }
                 }
                 if (highPriorityCount > 0) {
                     val percentage = (highPriorityCount * 100) / total.coerceAtLeast(1)
                     val displayValue = if (showPercentages) "$percentage%" else highPriorityCount.toString()
-                    CircularHaloProgress(highPriorityCount.toFloat() / total.coerceAtLeast(1), "URGENT", displayValue, Color(0xFFE67E22), { onStatusSelect("Urgent") })
+                    CircularHaloProgress(
+                        progress = highPriorityCount.toFloat() / total.coerceAtLeast(1),
+                        label = "URGENT",
+                        value = displayValue,
+                        color = Color(0xFFE67E22)
+                    ) { 
+                        onStatusSelect("Urgent") 
+                    }
                 }
 
                 VerticalDivider(modifier = Modifier.height(100.dp).padding(horizontal = 8.dp), color = BorderGray)
-                CircularHaloProgress(1f, "TOTAL", total.toString(), DarkBlueGray, { onStatusSelect("All") })
+                CircularHaloProgress(
+                    progress = 1f,
+                    label = "TOTAL",
+                    value = total.toString(),
+                    color = DarkBlueGray
+                ) { 
+                    onStatusSelect("All") 
+                }
             }
         }
+    }
+}
+
+@Composable
+fun CircularHaloProgress(
+    progress: Float,
+    label: String,
+    value: String,
+    color: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clickable { onClick() }
+            .padding(4.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
+            Canvas(modifier = Modifier.size(64.dp)) {
+                // Background circle
+                drawArc(
+                    color = color.copy(alpha = 0.1f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                )
+                // Progress arc
+                drawArc(
+                    color = color,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress,
+                    useCenter = false,
+                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = DarkBlueGray,
+                fontSize = 12.sp
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MutedBlue,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 9.sp,
+            letterSpacing = 0.5.sp
+        )
     }
 }
 
@@ -283,6 +356,9 @@ fun FilterBar(
     selectedSubCategory: String,
     onSubCategoryChange: (String) -> Unit,
     subCategoryOptions: List<String>,
+    selectedSubCategory2: String,
+    onSubCategory2Change: (String) -> Unit,
+    subCategory2Options: List<String>,
     statusOptions: List<String>,
     staffOptions: List<String>,
     onReset: () -> Unit,
@@ -380,31 +456,9 @@ fun FilterBar(
                         FilterDropdownSearchable("Sub-Channel", selectedSubChannel, subChannelOptions, onSubChannelChange, Modifier.weight(1f))
                         FilterDropdownSearchable("Category", selectedCategory, categoryOptions, onCategoryChange, Modifier.weight(1f))
                         FilterDropdownSearchable("Sub-Category", selectedSubCategory, subCategoryOptions, onSubCategoryChange, Modifier.weight(1f))
+                        FilterDropdownSearchable("Sub-Category 2", selectedSubCategory2, subCategory2Options, onSubCategory2Change, Modifier.weight(1f))
                     }
                 }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PriorityFilterBar(selectedPriority: String, onPrioritySelect: (String) -> Unit) {
-    Surface(color = Color.White, modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Warning, null, tint = MutedBlue, modifier = Modifier.size(16.dp))
-            Text("Priority Scope:", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = DarkBlueGray, fontSize = 12.sp)
-            listOf("All", "High", "Medium", "Low").forEach { priority ->
-                val isSelected = selectedPriority == priority
-                val chipColor = when(priority) { "High" -> Color(0xFFE67E22); "Medium" -> MutedBlue; "Low" -> Color(0xFF95A5A6); else -> DarkBlueGray }
-                FilterChip(
-                    selected = isSelected, onClick = { onPrioritySelect(priority) },
-                    label = { Text(priority, fontSize = 11.sp) },
-                    leadingIcon = if (isSelected) { { Icon(Icons.Default.Check, null, modifier = Modifier.size(14.dp)) } } else null,
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = chipColor, selectedLabelColor = Color.White, selectedLeadingIconColor = Color.White, labelColor = chipColor),
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier.height(28.dp)
-                )
             }
         }
     }
@@ -521,10 +575,13 @@ fun ActivityItem(
     activity: Activity,
     users: List<User>,
     staffList: List<Staff>,
+    statusList: List<Status>,
     channelList: List<Channel>,
     subChannelList: List<SubChannel>,
     categoryList: List<Category>,
     subCategoryList: List<SubCategory>,
+    subCategory2List: List<SubCategory2>,
+    roleList: List<Role>,
     isExpanded: Boolean,
     currentUser: User?,
     history: List<ActionHistory>?,
@@ -538,9 +595,10 @@ fun ActivityItem(
     onUpdateStaffProgress: (String, Int) -> Unit
 ) {
     val rotationState by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f)
-    val statusColor = Utils.getStatusColor(activity.actionStatus)
-    val isOverdueAction = remember(activity.targetDate, activity.actionStatus) { !listOf("finished", "cancelled").contains(activity.actionStatus.lowercase()) && Utils.isOverdue(activity.targetDate) }
-    val isDueTodayAction = remember(activity.targetDate, activity.actionStatus) { !listOf("finished", "cancelled").contains(activity.actionStatus.lowercase()) && Utils.isDueToday(activity.targetDate) }
+    val statusName = remember(activity.actionStatus, statusList) { activity.getStatusName(statusList) }
+    val statusColor = Utils.getStatusColor(statusName)
+    val isOverdueAction = remember(activity.targetDate, statusName) { !listOf("finished", "cancelled").contains(statusName.lowercase()) && Utils.isOverdue(activity.targetDate) }
+    val isDueTodayAction = remember(activity.targetDate, statusName) { !listOf("finished", "cancelled").contains(statusName.lowercase()) && Utils.isDueToday(activity.targetDate) }
     val priorityColor = when(activity.priority) { 1 -> Color(0xFFE67E22); 3 -> Color(0xFF95A5A6); else -> MutedBlue }
 
     var editingStaff by remember { mutableStateOf<String?>(null) }
@@ -606,19 +664,56 @@ fun ActivityItem(
                 AnimatedVisibility(visible = isExpanded) {
                     Column(modifier = Modifier.padding(top = 16.dp)) {
                         val rateInt = activity.completionRate.replace("%", "").toIntOrNull() ?: 0
+                        var editingAggregated by remember { mutableStateOf(false) }
+                        var tempAggregatedProgress by remember { mutableStateOf(rateInt) }
+
                         Surface(color = SoftGray, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("AGGREGATED PROGRESS", style = MaterialTheme.typography.labelSmall, color = MutedBlue, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp)
-                                    Text(activity.completionRate, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.ExtraBold, color = if (rateInt >= 100) Color(0xFF27AE60) else DarkBlueGray)
+                                    
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (editingAggregated) {
+                                            Text("$tempAggregatedProgress%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.ExtraBold, color = DarkBlueGray)
+                                            Spacer(Modifier.width(8.dp))
+                                            IconButton(onClick = { 
+                                                onUpdateStaffProgress("AGGREGATED", tempAggregatedProgress)
+                                                editingAggregated = false 
+                                            }, modifier = Modifier.size(20.dp)) {
+                                                Icon(Icons.Default.Check, null, tint = Color(0xFF27AE60), modifier = Modifier.size(16.dp))
+                                            }
+                                            IconButton(onClick = { editingAggregated = false }, modifier = Modifier.size(20.dp)) {
+                                                Icon(Icons.Default.Close, null, tint = Color(0xFFE74C3C), modifier = Modifier.size(16.dp))
+                                            }
+                                        } else {
+                                            Text(activity.completionRate, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.ExtraBold, color = if (rateInt >= 100) Color(0xFF27AE60) else DarkBlueGray)
+                                            Spacer(Modifier.width(8.dp))
+                                            IconButton(onClick = { 
+                                                tempAggregatedProgress = rateInt
+                                                editingAggregated = true 
+                                            }, modifier = Modifier.size(20.dp)) {
+                                                Icon(Icons.Default.Edit, null, tint = MutedBlue, modifier = Modifier.size(14.dp))
+                                            }
+                                        }
+                                    }
                                 }
                                 Spacer(Modifier.height(6.dp))
-                                LinearProgressIndicator(
-                                    progress = { (rateInt / 100f).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                                    color = if (rateInt >= 100) Color(0xFF27AE60) else MutedBlue,
-                                    trackColor = Color.White
-                                )
+                                if (editingAggregated) {
+                                    Slider(
+                                        value = tempAggregatedProgress.toFloat(),
+                                        onValueChange = { tempAggregatedProgress = it.toInt() },
+                                        valueRange = 0f..100f,
+                                        modifier = Modifier.height(24.dp),
+                                        colors = SliderDefaults.colors(thumbColor = MutedBlue, activeTrackColor = MutedBlue)
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        progress = { (rateInt / 100f).coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                                        color = if (rateInt >= 100) Color(0xFF27AE60) else MutedBlue,
+                                        trackColor = Color.White
+                                    )
+                                }
                             }
                         }
 
@@ -627,9 +722,17 @@ fun ActivityItem(
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 activity.assignedTo.forEach { staffId ->
                                     val progress = activity.staffProgress[staffId] ?: 0
-                                    val staffName = staffList.find { it.id.trim() == staffId.trim() }?.name ?: staffId
-                                    val isMe = currentUser?.name?.equals(staffName, ignoreCase = true) == true || currentUser?.staffId == staffId
-                                    val isAdmin = currentUser?.role?.lowercase()?.contains("admin") == true
+                                    val staffName = staffList.find { it.id.trim() == staffId.trim() }?.fullName ?: staffId
+                                    
+                                    val isMe = if (currentUser == null) {
+                                        staffId.equals("Anonymous", ignoreCase = true) || staffName.equals("Anonymous", ignoreCase = true)
+                                    } else {
+                                        currentUser.fullName.equals(staffName, ignoreCase = true) || currentUser.staffId == staffId
+                                    }
+                                    
+                                    val isAdmin = currentUser?.let { user ->
+                                        roleList.find { it.id == user.roleId }?.name?.lowercase()?.contains("admin") == true
+                                    } ?: false
                                     val canEdit = isMe || isAdmin
                                     val isEditing = editingStaff == staffId
 
@@ -700,7 +803,7 @@ fun ActivityItem(
                         SectionHeading("CORE INFORMATION")
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.weight(1f)) {
-                                DetailItem("Status", activity.actionStatus.uppercase(), Icons.Default.Star, statusColor)
+                                DetailItem("Status", statusName.uppercase(), Icons.Default.Star, statusColor)
                                 DetailItem("Assigned To", assignedToNames, Icons.Default.Person)
                             }
                             Column(modifier = Modifier.weight(1f)) {
@@ -721,11 +824,14 @@ fun ActivityItem(
                                 DetailItem("Channel", "$channelName ($subChannelName)", Icons.Default.Info)
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                val updaterName = users.find { it.staffId.trim() == activity.lastUpdatedBy.trim() }?.name ?: activity.lastUpdatedBy
+                                val updaterName = if (activity.lastUpdatedBy.equals("Anonymous", ignoreCase = true)) "Anonymous (Guest)" 
+                                                  else users.find { it.staffId.trim() == activity.lastUpdatedBy.trim() }?.fullName ?: activity.lastUpdatedBy
                                 if (updaterName.isNotEmpty()) DetailItem("Last Update", updaterName, Icons.Default.Edit)
                                 val categoryName = categoryList.find { it.id == activity.category }?.name ?: activity.category.toString()
                                 val subCategoryName = subCategoryList.find { it.id == activity.subCategory }?.name ?: activity.subCategory.toString()
+                                val subCategory2Name = subCategory2List.find { it.id == activity.subCategory2 }?.name ?: activity.subCategory2.toString()
                                 DetailItem("Category", "$categoryName > $subCategoryName", Icons.AutoMirrored.Filled.List)
+                                DetailItem("Sub-Category 2", subCategory2Name, Icons.AutoMirrored.Filled.List)
                             }
                         }
 
@@ -742,7 +848,7 @@ fun ActivityItem(
                             SectionHeading("ACTION HISTORY")
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                                 history.take(5).forEach { record ->
-                                    val creatorName = staffList.find { it.id.trim() == record.createdBy.trim() }?.name ?: record.createdBy
+                                    val creatorName = staffList.find { it.id.trim() == record.createdBy.trim() }?.fullName ?: record.createdBy
                                     Surface(color = SoftGray, shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
                                         Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(modifier = Modifier.weight(1f)) {
@@ -871,7 +977,7 @@ fun ActionHistoryScreen(
             historyCache[selectedActionId] ?: emptyList()
         } else {
             historyCache.values.flatten()
-        }.sortedByDescending { record -> record.updatedAt }
+        }.sortedByDescending { record -> Utils.getTimestamp(record.updatedAt) ?: 0L }
 
         if (allHistory.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -885,7 +991,7 @@ fun ActionHistoryScreen(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(allHistory) { record ->
                     val activity = activities.find { it.actionNumber == record.actionId || it.actionNumber.replace("ACT-", "") == record.actionId }
-                    val updaterName = staffList.find { it.id.trim() == record.updatedBy.trim() }?.name ?: record.updatedBy
+                    val updaterName = staffList.find { it.id.trim() == record.updatedBy.trim() }?.fullName ?: record.updatedBy
                     
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -1082,16 +1188,16 @@ fun DateFilterDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ActivityFormScreen(activity: Activity?, staffList: List<Staff>, statusList: List<String>, channelList: List<Channel>, subChannelList: List<SubChannel>, categoryList: List<Category>, subCategoryList: List<SubCategory>, onBack: () -> Unit, onConfirm: (Activity) -> Unit) {
+fun ActivityFormScreen(activity: Activity?, staffList: List<Staff>, statusList: List<Status>, channelList: List<Channel>, subChannelList: List<SubChannel>, categoryList: List<Category>, subCategoryList: List<SubCategory>, subCategory2List: List<SubCategory2>, onBack: () -> Unit, onConfirm: (Activity) -> Unit) {
     var descState by remember { mutableStateOf(activity?.description ?: "") }
     var assignedToState by remember { mutableStateOf(activity?.assignedTo ?: emptyList()) }
     var channelState by remember { mutableStateOf(if (activity != null) channelList.find { it.id == activity.channel }?.name ?: "" else "") }
     var subChannelState by remember { mutableStateOf(if (activity != null) subChannelList.find { it.id == activity.subChannel }?.name ?: "" else "") }
     var categoryState by remember { mutableStateOf(if (activity != null) categoryList.find { it.id == activity.category }?.name ?: "" else "") }
     var subCategoryState by remember { mutableStateOf(if (activity != null) subCategoryList.find { it.id == activity.subCategory }?.name ?: "" else "") }
-    var subCategory2State by remember { mutableStateOf(activity?.subCategory2 ?: "") }
+    var subCategory2State by remember { mutableStateOf(if (activity != null) subCategory2List.find { it.id == activity.subCategory2 }?.name ?: "" else "") }
     var completionRateState by remember { mutableStateOf(activity?.completionRate ?: "0%") }
-    var statusState by remember { mutableStateOf(activity?.actionStatus ?: statusList.firstOrNull().orEmpty()) }
+    var statusState by remember { mutableStateOf(if (activity != null) activity.getStatusName(statusList) else statusList.firstOrNull()?.name.orEmpty()) }
     var actionResponseState by remember { mutableStateOf(activity?.actionResponse ?: "") }
     var priorityState by remember { mutableStateOf(if (activity != null) Utils.getPriorityName(activity.priority) else "Medium") }
 
@@ -1113,6 +1219,7 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<Staff>, statusList: 
     var subChannelExpanded by remember { mutableStateOf(false) }
     var categoryExpanded by remember { mutableStateOf(false) }
     var subCategoryExpanded by remember { mutableStateOf(false) }
+    var subCategory2Expanded by remember { mutableStateOf(false) }
     var priorityExpanded by remember { mutableStateOf(false) }
     var selectedTabIndex by remember { mutableStateOf(0) }
     val dropdownColors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = SoftGray, focusedContainerColor = Color.White, unfocusedBorderColor = Color.Transparent, focusedBorderColor = MutedBlue)
@@ -1122,6 +1229,9 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<Staff>, statusList: 
 
     val currentCategory = remember(categoryState, categoryList) { categoryList.find { it.name == categoryState } }
     val filteredSubCategories = remember(currentCategory, subCategoryList) { currentCategory?.let { cat -> subCategoryList.filter { it.categoryId == cat.id } } ?: emptyList() }
+
+    val currentSubCategory = remember(subCategoryState, subCategoryList) { subCategoryList.find { it.name == subCategoryState } }
+    val filteredSubCategories2 = remember(currentSubCategory, subCategory2List) { currentSubCategory?.let { sub -> subCategory2List.filter { it.subCategoryId == sub.id } } ?: emptyList() }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp).background(Color.White, RoundedCornerShape(12.dp)).graphicsLayer(shadowElevation = 2f).padding(16.dp)) {
         Row(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1176,7 +1286,10 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<Staff>, statusList: 
                     }
                     ExposedDropdownMenuBox(expanded = statusExpanded, onExpandedChange = { statusExpanded = it }, modifier = Modifier.weight(1f)) {
                         OutlinedTextField(value = statusState, onValueChange = {}, readOnly = true, label = { Text("Action Status") }, leadingIcon = { Icon(Icons.Default.Star, null, tint = MutedBlue) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
-                        ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }, modifier = Modifier.background(Color.White)) { (statusList.ifEmpty { listOf("assigned", "in progress", "finished", "cancelled") }).forEach { status -> DropdownMenuItem(text = { Text(status) }, onClick = { statusState = status; statusExpanded = false; if (status.equals("finished", ignoreCase = true)) completionRateState = "100%" else if (status.equals("assigned", ignoreCase = true) && completionRateState == "100%") completionRateState = "0%" }) } }
+                        ExposedDropdownMenu(expanded = statusExpanded, onDismissRequest = { statusExpanded = false }, modifier = Modifier.background(Color.White)) { 
+                            val statusNames = if (statusList.isEmpty()) listOf("assigned", "in progress", "finished", "cancelled") else statusList.map { it.name }
+                            statusNames.forEach { status -> DropdownMenuItem(text = { Text(status) }, onClick = { statusState = status; statusExpanded = false; if (status.equals("finished", ignoreCase = true)) completionRateState = "100%" else if (status.equals("assigned", ignoreCase = true) && completionRateState == "100%") completionRateState = "0%" }) } 
+                        }
                     }
                 }
                 Text("Channel & Categorization", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
@@ -1199,10 +1312,25 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<Staff>, statusList: 
                         OutlinedTextField(value = subCategoryState, onValueChange = {}, readOnly = true, label = { Text("Sub-Category (Required)") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subCategoryExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors, placeholder = { if (categoryState.isBlank()) Text("Select category first") })
                         ExposedDropdownMenu(expanded = subCategoryExpanded, onDismissRequest = { subCategoryExpanded = false }, modifier = Modifier.background(Color.White)) { if (filteredSubCategories.isEmpty()) DropdownMenuItem(text = { Text(if (categoryState.isBlank()) "Select category first" else "No sub-categories available", color = Color.Gray, fontSize = 12.sp) }, onClick = { subCategoryExpanded = false }) else filteredSubCategories.forEach { sub -> DropdownMenuItem(text = { Text(sub.name) }, onClick = { subCategoryState = sub.name; subCategoryExpanded = false }) } }
                     }
-                    OutlinedTextField(value = subCategory2State, onValueChange = { subCategory2State = it }, label = { Text("Sub-Category 2") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp), colors = dropdownColors)
+                    ExposedDropdownMenuBox(expanded = subCategory2Expanded, onExpandedChange = { subCategory2Expanded = it }, modifier = Modifier.weight(1f)) {
+                        OutlinedTextField(value = subCategory2State, onValueChange = {}, readOnly = true, label = { Text("Sub-Category 2") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subCategory2Expanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors, placeholder = { if (subCategoryState.isBlank()) Text("Select sub-category first") })
+                        ExposedDropdownMenu(expanded = subCategory2Expanded, onDismissRequest = { subCategory2Expanded = false }, modifier = Modifier.background(Color.White)) { if (filteredSubCategories2.isEmpty()) DropdownMenuItem(text = { Text(if (subCategoryState.isBlank()) "Select sub-category first" else "No sub-category 2 available", color = Color.Gray, fontSize = 12.sp) }, onClick = { subCategory2Expanded = false }) else filteredSubCategories2.forEach { sub2 -> DropdownMenuItem(text = { Text(sub2.name) }, onClick = { subCategory2State = sub2.name; subCategory2Expanded = false }) } }
+                    }
                 }
                 Text("Progress & Feedback", style = MaterialTheme.typography.titleLarge, color = DarkBlueGray, fontWeight = FontWeight.ExtraBold)
-                OutlinedTextField(value = completionRateState, onValueChange = { completionRateState = it }, label = { Text("Progress (%)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), colors = dropdownColors, readOnly = true)
+                OutlinedTextField(
+                    value = completionRateState, 
+                    onValueChange = { 
+                        // Allow only numbers and %
+                        val filtered = it.filter { char -> char.isDigit() || char == '%' }
+                        completionRateState = filtered 
+                    }, 
+                    label = { Text("Progress (%)") }, 
+                    modifier = Modifier.fillMaxWidth(), 
+                    shape = RoundedCornerShape(8.dp), 
+                    colors = dropdownColors, 
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
                 OutlinedTextField(value = actionResponseState, onValueChange = { actionResponseState = it }, label = { Text("Action Response Detail") }, modifier = Modifier.fillMaxWidth(), minLines = 4, shape = RoundedCornerShape(8.dp), colors = dropdownColors)
             }
             Spacer(Modifier.height(24.dp))
@@ -1210,7 +1338,248 @@ fun ActivityFormScreen(activity: Activity?, staffList: List<Staff>, statusList: 
         Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), modifier = Modifier.padding(bottom = 12.dp)) { Text("Cancel") }
             Spacer(Modifier.width(16.dp))
-            Button(enabled = assignedToState.isNotEmpty() && descState.isNotBlank() && channelState.isNotBlank() && subChannelState.isNotBlank() && categoryState.isNotBlank() && subCategoryState.isNotBlank() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(), onClick = { onConfirm(Activity(actionNumber = activity?.actionNumber ?: "", assignedTo = assignedToState, description = descState, channel = channelList.find { it.name == channelState }?.id ?: 0, subChannel = subChannelList.find { it.name == subChannelState }?.id ?: 0, category = categoryList.find { it.name == categoryState }?.id ?: 0, subCategory = subCategoryList.find { it.name == subCategoryState }?.id ?: 0, subCategory2 = subCategory2State, completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%", actionStatus = statusState, targetDate = "$selectedDay/$selectedMonth/$selectedYear", actionResponse = actionResponseState, priority = Utils.getPriorityId(priorityState), lastUpdatedBy = activity?.lastUpdatedBy ?: "", attachments = activity?.attachments ?: emptyList(), assignedById = activity?.assignedById ?: "", assignedByName = activity?.assignedByName ?: "")) }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), shape = RoundedCornerShape(8.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)) { Text("Save Action Profile", fontWeight = FontWeight.Bold) }
+            Button(
+                enabled = assignedToState.isNotEmpty() && descState.isNotBlank() && channelState.isNotBlank() && subChannelState.isNotBlank() && categoryState.isNotBlank() && subCategoryState.isNotBlank() && selectedDay.isNotEmpty() && selectedMonth.isNotEmpty() && selectedYear.isNotEmpty(), 
+                onClick = { 
+                    val updatedActivity = (activity ?: Activity()).copy(
+                        actionNumber = activity?.actionNumber ?: "",
+                        assignedTo = assignedToState,
+                        description = descState,
+                        channel = channelList.find { it.name == channelState }?.id ?: 0,
+                        subChannel = subChannelList.find { it.name == subChannelState }?.id ?: 0,
+                        category = categoryList.find { it.name == categoryState }?.id ?: 0,
+                        subCategory = subCategoryList.find { it.name == subCategoryState }?.id ?: 0,
+                        subCategory2 = subCategory2List.find { it.name == subCategory2State }?.id ?: 0,
+                        completionRate = if (completionRateState.endsWith("%")) completionRateState else "$completionRateState%",
+                        actionStatus = statusList.find { it.name == statusState }?.id ?: 1,
+                        targetDate = "$selectedDay/$selectedMonth/$selectedYear",
+                        actionResponse = actionResponseState,
+                        priority = Utils.getPriorityId(priorityState)
+                    )
+                    onConfirm(updatedActivity)
+                }, 
+                colors = ButtonDefaults.buttonColors(containerColor = MutedBlue), 
+                shape = RoundedCornerShape(8.dp), 
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+            ) { Text("Save Action Profile", fontWeight = FontWeight.Bold) }
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FilterScreen(
+    actionId: String,
+    onActionIdChange: (String) -> Unit,
+    completionRate: String,
+    onCompletionRateChange: (String) -> Unit,
+    selectedPriority: String,
+    onPriorityChange: (String) -> Unit,
+    selectedStatus: String,
+    onStatusChange: (String) -> Unit,
+    startDate: Long?,
+    onOpenStartDatePicker: () -> Unit,
+    endDate: Long?,
+    onOpenEndDatePicker: () -> Unit,
+    selectedAssignedBy: String,
+    onAssignedByChange: (String) -> Unit,
+    selectedAssignedTo: String,
+    onAssignedToChange: (String) -> Unit,
+    selectedChannel: String,
+    onChannelChange: (String) -> Unit,
+    selectedCategory: String,
+    onCategoryChange: (String) -> Unit,
+    selectedSubChannel: String,
+    onSubChannelChange: (String) -> Unit,
+    selectedSubCategory: String,
+    onSubCategoryChange: (String) -> Unit,
+    selectedSubCategory2: String,
+    onSubCategory2Change: (String) -> Unit,
+    priorityOptions: List<String>,
+    statusOptions: List<String>,
+    staffOptions: List<String>,
+    channelOptions: List<String>,
+    categoryOptions: List<String>,
+    subChannelOptions: List<String>,
+    subCategoryOptions: List<String>,
+    subCategory2Options: List<String>,
+    onCancel: () -> Unit,
+    onApply: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().background(SoftGray).padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            color = Color.White,
+            shape = RoundedCornerShape(12.dp),
+            shadowElevation = 2.dp
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Header - More compact
+                Surface(
+                    color = MutedBlue,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Advanced Filtering", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // Compact Content - No Scroll if possible
+                Column(
+                    modifier = Modifier.weight(1f).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SectionHeading("IDENTIFIERS & PRIORITY")
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FilterTextFieldStyled("Action-ID", actionId, onActionIdChange, Icons.Default.Info, Modifier.weight(1f))
+                        FilterTextFieldStyled("Rate (%)", completionRate, onCompletionRateChange, Icons.Default.Star, Modifier.weight(1f))
+                        FilterDropdownStyled("Priority", selectedPriority, priorityOptions, onPriorityChange, Icons.Default.Warning, Modifier.weight(1f))
+                    }
+
+                    SectionHeading("STATUS & DATES")
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FilterDropdownStyled("Status", selectedStatus, statusOptions, onStatusChange, Icons.Default.Star, Modifier.weight(1f))
+                        FilterDateFieldStyled("Start Date", startDate, onOpenStartDatePicker, Modifier.weight(1f))
+                        FilterDateFieldStyled("End Date", endDate, onOpenEndDatePicker, Modifier.weight(1f))
+                    }
+
+                    SectionHeading("RESPONSIBILITY")
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FilterDropdownStyled("Assigned By", selectedAssignedBy, staffOptions, onAssignedByChange, Icons.Default.AccountCircle, Modifier.weight(1f))
+                        FilterDropdownStyled("Assigned To", selectedAssignedTo, staffOptions, onAssignedToChange, Icons.Default.Person, Modifier.weight(1f))
+                    }
+
+                    SectionHeading("CATEGORIZATION")
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FilterDropdownStyled("Channel", selectedChannel, channelOptions, onChannelChange, Icons.Default.Info, Modifier.weight(1f))
+                        FilterDropdownStyled("Category", selectedCategory, categoryOptions, onCategoryChange, Icons.AutoMirrored.Filled.List, Modifier.weight(1f))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FilterDropdownStyled("Sub-Channel", selectedSubChannel, subChannelOptions, onSubChannelChange, Icons.Default.Info, Modifier.weight(1f))
+                        FilterDropdownStyled("Sub-Category", selectedSubCategory, subCategoryOptions, onSubCategoryChange, Icons.AutoMirrored.Filled.List, Modifier.weight(1f))
+                        FilterDropdownStyled("2nd Sub-Category", selectedSubCategory2, subCategory2Options, onSubCategory2Change, Icons.AutoMirrored.Filled.List, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        // Action Buttons
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(
+                onClick = onCancel,
+                colors = ButtonDefaults.textButtonColors(contentColor = DarkBlueGray),
+                modifier = Modifier.height(40.dp).padding(horizontal = 8.dp)
+            ) {
+                Text("Proceed with No Filters", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Button(
+                onClick = onApply,
+                colors = ButtonDefaults.buttonColors(containerColor = MutedBlue),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.height(40.dp).width(140.dp),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+            ) {
+                Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Apply Filters", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun FilterTextFieldStyled(label: String, value: String, onValueChange: (String) -> Unit, icon: ImageVector, modifier: Modifier = Modifier) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.heightIn(min = 44.dp),
+        label = { Text(label, fontSize = 9.sp, color = MutedBlue, fontWeight = FontWeight.Bold) },
+        leadingIcon = { Icon(icon, null, tint = MutedBlue, modifier = Modifier.size(16.dp)) },
+        singleLine = true,
+        shape = RoundedCornerShape(8.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = Color.White,
+            focusedContainerColor = Color.White,
+            unfocusedBorderColor = BorderGray,
+            focusedBorderColor = MutedBlue,
+            cursorColor = MutedBlue
+        ),
+        textStyle = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FilterDropdownStyled(label: String, selected: String, options: List<String>, onSelect: (String) -> Unit, icon: ImageVector, modifier: Modifier = Modifier) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
+        OutlinedTextField(
+            value = selected,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label, fontSize = 9.sp, color = MutedBlue, fontWeight = FontWeight.Bold) },
+            leadingIcon = { Icon(icon, null, tint = MutedBlue, modifier = Modifier.size(16.dp)) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth().heightIn(min = 44.dp),
+            shape = RoundedCornerShape(8.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = Color.White,
+                focusedContainerColor = Color.White,
+                unfocusedBorderColor = BorderGray,
+                focusedBorderColor = MutedBlue
+            ),
+            textStyle = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(Color.White)
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option, fontSize = 12.sp, color = DarkBlueGray) },
+                    onClick = {
+                        onSelect(option)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun FilterDateFieldStyled(label: String, date: Long?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val dateText = date?.let { Utils.formatDate(it) } ?: "Select"
+    OutlinedTextField(
+        value = dateText,
+        onValueChange = {},
+        readOnly = true,
+        label = { Text(label, fontSize = 9.sp, color = MutedBlue, fontWeight = FontWeight.Bold) },
+        leadingIcon = { Icon(Icons.Default.DateRange, null, tint = MutedBlue, modifier = Modifier.size(16.dp)) },
+        trailingIcon = { Icon(Icons.Default.KeyboardArrowDown, null, tint = MutedBlue, modifier = Modifier.size(16.dp)) },
+        modifier = modifier.heightIn(min = 44.dp).clickable { onClick() },
+        shape = RoundedCornerShape(8.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = Color.White,
+            focusedContainerColor = Color.White,
+            unfocusedBorderColor = BorderGray,
+            focusedBorderColor = MutedBlue
+        ),
+        textStyle = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    )
+}
+

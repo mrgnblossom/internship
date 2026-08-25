@@ -41,7 +41,14 @@ object Utils {
      * Simplified crude calculation for consistency in filtering.
      */
     fun getTimestamp(date: String): Long? {
-        val parts = parseDate(date) ?: return null
+        if (date.isBlank()) return null
+        
+        // Handle dd/mm/yyyy HH:mm:ss
+        val partsWithTime = date.split(" ")
+        val datePart = partsWithTime[0]
+        val timePart = if (partsWithTime.size > 1) partsWithTime[1] else "00:00:00"
+        
+        val parts = parseDate(datePart) ?: return null
         val year = parts.third
         val month = parts.second
         val day = parts.first
@@ -54,7 +61,20 @@ object Utils {
         }
         totalDays += day - 1
         
-        return totalDays * 86400000L
+        var timestamp = totalDays * 86400000L
+        
+        // Add time
+        try {
+            val timeParts = timePart.split(":")
+            if (timeParts.size >= 3) {
+                val hours = timeParts[0].toLong()
+                val minutes = timeParts[1].toLong()
+                val seconds = timeParts[2].toLong()
+                timestamp += (hours * 3600 + minutes * 60 + seconds) * 1000
+            }
+        } catch (_: Exception) {}
+        
+        return timestamp
     }
 
     /**
@@ -124,20 +144,24 @@ object Utils {
         activities: List<Activity>,
         users: List<User>,
         staffList: List<Staff>,
+        statusList: List<Status>,
         channelList: List<Channel>,
         subChannelList: List<SubChannel>,
         categoryList: List<Category>,
-        subCategoryList: List<SubCategory>
+        subCategoryList: List<SubCategory>,
+        subCategory2List: List<SubCategory2>
     ): String {
-        val header = "Action Number,Assigned To,Assigned By,Description,Channel,Sub-Channel,Category,Sub-Category,Completion Rate,Status,Target Date,Priority,Last Updated By\n"
+        val header = "Action Number,Assigned To,Assigned By,Description,Channel,Sub-Channel,Category,Sub-Category,Sub-Category 2,Completion Rate,Status,Target Date,Priority,Last Updated By\n"
         val rows = activities.joinToString("\n") { activity ->
-            val updaterName = users.find { it.staffId == activity.lastUpdatedBy }?.name ?: activity.lastUpdatedBy
+            val updaterName = users.find { it.staffId == activity.lastUpdatedBy }?.fullName ?: activity.lastUpdatedBy
             val assignedToNames = activity.getAssignedToNames(staffList).joinToString(", ")
             val assignedByName = activity.assignedByName.ifBlank { activity.assignedById }
+            val statusName = activity.getStatusName(statusList)
             val channelName = channelList.find { it.id == activity.channel }?.name ?: activity.channel.toString()
             val subChannelName = subChannelList.find { it.id == activity.subChannel }?.name ?: activity.subChannel.toString()
             val categoryName = categoryList.find { it.id == activity.category }?.name ?: activity.category.toString()
             val subCategoryName = subCategoryList.find { it.id == activity.subCategory }?.name ?: activity.subCategory.toString()
+            val subCategory2Name = subCategory2List.find { it.id == activity.subCategory2 }?.name ?: activity.subCategory2.toString()
             
             listOf(
                 activity.actionNumber,
@@ -148,8 +172,9 @@ object Utils {
                 "\"$subChannelName\"",
                 "\"$categoryName\"",
                 "\"$subCategoryName\"",
+                "\"$subCategory2Name\"",
                 activity.completionRate,
-                activity.actionStatus,
+                statusName,
                 activity.targetDate,
                 getPriorityName(activity.priority),
                 "\"$updaterName\""
