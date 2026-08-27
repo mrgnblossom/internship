@@ -81,10 +81,10 @@ fun App() {
                 onOpenStartDatePicker = { pickingStartDate = true },
                 endDate = tempEndDate ?: viewModel.selectedEndDate,
                 onOpenEndDatePicker = { pickingEndDate = true },
-                selectedAssignedBy = viewModel.selectedAssignedBy,
-                onAssignedByChange = { viewModel.selectedAssignedBy = it },
-                selectedAssignedTo = viewModel.selectedStaff,
-                onAssignedToChange = { viewModel.selectedStaff = it },
+                selectedAssignedByList = viewModel.selectedAssignedByList,
+                onAssignedByToggle = { viewModel.toggleAssignedByFilter(it) },
+                selectedAssignedToList = viewModel.selectedStaffList,
+                onAssignedToToggle = { viewModel.toggleStaffFilter(it) },
                 selectedChannel = viewModel.selectedChannel,
                 onChannelChange = { ch ->
                     viewModel.selectedChannel = ch
@@ -165,6 +165,7 @@ fun App() {
                                             Screen.ActivityForm -> if (viewModel.editingActivity == null) stringResource(Res.string.new_action_plan) else stringResource(Res.string.modify_action_profile)
                                             Screen.Attachments -> "File Repository"
                                             Screen.ActionHistory -> if (viewModel.selectedHistoryActionId != null) "Action History" else "Audit Trail"
+                                            Screen.ActivityDetails -> "Action Detail"
                                             else -> stringResource(Res.string.app_name)
                                         }, 
                                         fontWeight = FontWeight.ExtraBold,
@@ -178,7 +179,7 @@ fun App() {
                                 }
                             },
                             navigationIcon = {
-                                if (viewModel.currentScreen == Screen.ActivityForm || viewModel.currentScreen == Screen.Attachments || viewModel.currentScreen == Screen.ActionHistory) {
+                                if (viewModel.currentScreen == Screen.ActivityForm || viewModel.currentScreen == Screen.Attachments || viewModel.currentScreen == Screen.ActionHistory || viewModel.currentScreen == Screen.ActivityDetails) {
                                     IconButton(onClick = { viewModel.currentScreen = Screen.Dashboard }) {
                                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back))
                                     }
@@ -239,8 +240,8 @@ fun App() {
                                         onSearchChange = { viewModel.searchQuery = it },
                                         selectedStatus = viewModel.selectedStatus,
                                         onStatusChange = { viewModel.selectedStatus = it },
-                                        selectedStaff = viewModel.selectedStaff,
-                                        onStaffChange = { viewModel.selectedStaff = it },
+                                        selectedStaffList = viewModel.selectedStaffList,
+                                        onStaffToggle = { viewModel.toggleStaffFilter(it) },
                                         selectedPriority = viewModel.selectedPriority,
                                         onPriorityChange = { viewModel.selectedPriority = it },
                                         selectedChannel = viewModel.selectedChannel,
@@ -260,8 +261,8 @@ fun App() {
                                         onActionIdChange = { viewModel.filterActionId = it },
                                         filterCompletionRate = viewModel.filterCompletionRate,
                                         onCompletionRateChange = { viewModel.filterCompletionRate = it },
-                                        selectedAssignedBy = viewModel.selectedAssignedBy,
-                                        onAssignedByChange = { viewModel.selectedAssignedBy = it },
+                                        selectedAssignedByList = viewModel.selectedAssignedByList,
+                                        onAssignedByToggle = { viewModel.toggleAssignedByFilter(it) },
                                         showMyActionsOnly = viewModel.showMyActionsOnly,
                                         onMyActionsOnlyChange = { viewModel.showMyActionsOnly = it },
                                         showAssignedByMeOnly = viewModel.showAssignedByMeOnly,
@@ -287,48 +288,60 @@ fun App() {
                                                 )
                                             }
                                         } else {
-                                            LazyColumn(
-                                                state = listState,
-                                                modifier = Modifier.fillMaxSize(),
-                                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                                            ) {
-                                                item {
-                                                    DashboardTableHeader()
-                                                    Spacer(Modifier.height(8.dp))
-                                                }
-                                                itemsIndexed(
-                                                    items = filteredActivities,
-                                                    key = { _, activity -> activity.actionNumber }
-                                                ) { _, activity ->
-                                                    ActivityItem(
-                                                        activity = activity,
-                                                        users = viewModel.userCredentials,
-                                                        staffList = viewModel.staffList,
-                                                        statusList = viewModel.statusList,
-                                                        channelList = viewModel.channelList,
-                                                        subChannelList = viewModel.subChannelList,
-                                                        categoryList = viewModel.categoryList,
-                                                        subCategoryList = viewModel.subCategoryList,
-                                                        subCategory2List = viewModel.subCategory2List,
-                                                        roleList = viewModel.roleList,
-                                                        isExpanded = viewModel.expandedActionId == activity.actionNumber,
-                                                        currentUser = viewModel.currentUser,
-                                                        history = viewModel.historyCache[activity.actionNumber],
-                                                        onToggleExpansion = { viewModel.toggleExpansion(activity.actionNumber) },
-                                                        onEdit = { act: Activity ->
-                                                            viewModel.editingActivity = act
-                                                            viewModel.currentScreen = Screen.ActivityForm
-                                                        },
-                                                        onDelete = { act: Activity -> viewModel.deleteActivity(act.actionNumber) },
-                                                        onViewHistory = { id -> viewModel.viewHistory(id) },
-                                                        onAddAttachment = { id: String ->
-                                                            viewModel.pickAndAddAttachment(id)
-                                                        },
-                                                        onDeleteAttachment = { id: String -> viewModel.deleteAttachment(id) },
-                                                        onOpenAttachment = { att -> viewModel.openAttachment(att) },
-                                                        onUpdateStaffProgress = { staff, progress ->
-                                                            viewModel.updateStaffProgress(activity.actionNumber, staff, progress)
+                                            Column(modifier = Modifier.fillMaxSize()) {
+                                                DashboardTableHeader(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+                                                Spacer(Modifier.height(8.dp))
+                                                
+                                                Box(modifier = Modifier.weight(1f)) {
+                                                    LazyColumn(
+                                                        state = listState,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                                                    ) {
+                                                        itemsIndexed(
+                                                            items = filteredActivities,
+                                                            key = { _, activity -> activity.actionNumber }
+                                                        ) { _, activity ->
+                                                            ActivityItem(
+                                                                activity = activity,
+                                                                users = viewModel.userCredentials,
+                                                                staffList = viewModel.staffList,
+                                                                statusList = viewModel.statusList,
+                                                                channelList = viewModel.channelList,
+                                                                subChannelList = viewModel.subChannelList,
+                                                                categoryList = viewModel.categoryList,
+                                                                subCategoryList = viewModel.subCategoryList,
+                                                                subCategory2List = viewModel.subCategory2List,
+                                                                roleList = viewModel.roleList,
+                                                                isExpanded = viewModel.expandedActionId == activity.actionNumber,
+                                                                currentUser = viewModel.currentUser,
+                                                                history = viewModel.historyCache[activity.actionNumber],
+                                                                onToggleExpansion = { viewModel.toggleExpansion(activity.actionNumber) },
+                                                                onDoubleTap = { act ->
+                                                                    viewModel.selectedDetailId = act.actionNumber
+                                                                    viewModel.currentScreen = Screen.ActivityDetails
+                                                                },
+                                                                onEdit = { act: Activity ->
+                                                                    viewModel.editingActivity = act
+                                                                    viewModel.currentScreen = Screen.ActivityForm
+                                                                },
+                                                                onDelete = { act: Activity -> viewModel.deleteActivity(act.actionNumber) },
+                                                                onViewHistory = { id -> viewModel.viewHistory(id) },
+                                                                onAddAttachment = { id: String ->
+                                                                    viewModel.pickAndAddAttachment(id)
+                                                                },
+                                                                onDeleteAttachment = { id: String -> viewModel.deleteAttachment(id) },
+                                                                onOpenAttachment = { att -> viewModel.openAttachment(att) },
+                                                                onUpdateStaffProgress = { staff, progress ->
+                                                                    viewModel.updateStaffProgress(activity.actionNumber, staff, progress)
+                                                                }
+                                                            )
                                                         }
+                                                    }
+
+                                                    SimpleVerticalScrollbar(
+                                                        listState = listState,
+                                                        modifier = Modifier.align(Alignment.CenterEnd).padding(vertical = 12.dp, horizontal = 8.dp)
                                                     )
                                                 }
                                             }
@@ -511,6 +524,30 @@ fun App() {
                                     }
                                 }
                             }
+                        }
+                        Screen.ActivityDetails -> {
+                            val activity = viewModel.activities.find { it.actionNumber == viewModel.selectedDetailId }
+                            ActivityDetailScreen(
+                                activity = activity,
+                                staffList = viewModel.staffList,
+                                statusList = viewModel.statusList,
+                                channelList = viewModel.channelList,
+                                subChannelList = viewModel.subChannelList,
+                                categoryList = viewModel.categoryList,
+                                subCategoryList = viewModel.subCategoryList,
+                                subCategory2List = viewModel.subCategory2List,
+                                currentUser = viewModel.currentUser,
+                                onBack = { viewModel.currentScreen = Screen.Dashboard },
+                                onUpdateStaffProgress = { staffId, progress ->
+                                    activity?.let {
+                                        viewModel.updateStaffProgress(it.actionNumber, staffId, progress)
+                                    }
+                                },
+                                onAddAttachment = {
+                                    viewModel.pickAndAddAttachment(it)
+                                },
+                                onOpenAttachment = { att -> viewModel.openAttachment(att) }
+                            )
                         }
                         Screen.ActivityForm -> {
                             ActivityFormScreen(

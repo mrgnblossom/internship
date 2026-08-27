@@ -20,7 +20,8 @@ enum class Screen {
     ActivityForm,
     Attachments,
     FileViewer,
-    ActionHistory
+    ActionHistory,
+    ActivityDetails
 }
 
 /**

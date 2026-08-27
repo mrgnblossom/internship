@@ -8,9 +8,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +37,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
@@ -192,56 +197,79 @@ data class DashboardSegment(
 )
 
 @Composable
-fun MultiSegmentCircularProgress(
+fun RadialBarChart(
     segments: List<DashboardSegment>,
-    totalValue: String,
-    totalLabel: String,
-    onTotalClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(contentAlignment = Alignment.Center, modifier = modifier.clickable { onTotalClick() }) {
+    Box(contentAlignment = Alignment.Center, modifier = modifier) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = 10.dp.toPx()
-            var startAngle = -90f
-            val totalCount = segments.sumOf { it.count }.coerceAtLeast(1)
-
-            // Draw background circle
-            drawArc(
-                color = SoftGray,
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-            )
+            val strokeWidth = 12.dp.toPx()
+            val spacing = 8.dp.toPx()
+            var currentRadius = (size.minDimension / 2) - strokeWidth
 
             segments.forEach { segment ->
-                val sweepAngle = if (segment.count > 0) 360f * (segment.count.toFloat() / totalCount) else 0f
+                // Background track
+                drawArc(
+                    color = segment.color.copy(alpha = 0.1f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(center.x - currentRadius, center.y - currentRadius),
+                    size = androidx.compose.ui.geometry.Size(currentRadius * 2, currentRadius * 2),
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                )
+
+                // Progress arc
+                val sweepAngle = 360f * (segment.percentage.toFloat() / 100f)
                 if (sweepAngle > 0) {
                     drawArc(
                         color = segment.color,
-                        startAngle = startAngle,
+                        startAngle = -90f,
                         sweepAngle = sweepAngle,
                         useCenter = false,
+                        topLeft = androidx.compose.ui.geometry.Offset(center.x - currentRadius, center.y - currentRadius),
+                        size = androidx.compose.ui.geometry.Size(currentRadius * 2, currentRadius * 2),
                         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                     )
-                    startAngle += sweepAngle
                 }
+                currentRadius -= (strokeWidth + spacing)
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = totalValue,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = DarkBlueGray
-            )
-            Text(
-                text = totalLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MutedBlue,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 9.sp
-            )
+    }
+}
+
+@Composable
+fun DashboardLegend(
+    segments: List<DashboardSegment>,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        segments.forEach { segment ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { segment.onClick() }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .background(segment.color, CircleShape)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = segment.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Gray,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "${segment.percentage}%",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = DarkBlueGray
+                    )
+                }
+            }
         }
     }
 }
@@ -255,8 +283,8 @@ fun ActivityDashboard(
     onSearchChange: (String) -> Unit,
     selectedStatus: String,
     onStatusChange: (String) -> Unit,
-    selectedStaff: String,
-    onStaffChange: (String) -> Unit,
+    selectedStaffList: List<String>,
+    onStaffToggle: (String) -> Unit,
     selectedPriority: String,
     onPriorityChange: (String) -> Unit,
     selectedChannel: String,
@@ -276,8 +304,8 @@ fun ActivityDashboard(
     onActionIdChange: (String) -> Unit,
     filterCompletionRate: String,
     onCompletionRateChange: (String) -> Unit,
-    selectedAssignedBy: String,
-    onAssignedByChange: (String) -> Unit,
+    selectedAssignedByList: List<String>,
+    onAssignedByToggle: (String) -> Unit,
     showMyActionsOnly: Boolean,
     onMyActionsOnlyChange: (Boolean) -> Unit,
     showAssignedByMeOnly: Boolean,
@@ -306,130 +334,157 @@ fun ActivityDashboard(
         color = Color.White,
         modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 1f)
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp).fillMaxWidth(),
-            verticalAlignment = Alignment.Top
-        ) {
-            // Left Side: Large Donut Chart
-            MultiSegmentCircularProgress(
-                segments = segments,
-                totalValue = total.toString(),
-                totalLabel = "ACTIONS",
-                onTotalClick = { onStatusChange("All") },
-                modifier = Modifier.size(160.dp).padding(8.dp)
-            )
+        Column(modifier = Modifier.padding(32.dp)) {
+            // Header Row: Title and Total
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Text(
+                    text = "Project Summary",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = DarkBlueGray
+                )
+                Text(
+                    text = "Total Actions: $total",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.Gray,
+                    fontWeight = FontWeight.Medium
+                )
+            }
 
-            Spacer(Modifier.width(32.dp))
+            Spacer(Modifier.height(32.dp))
 
-            // Right Side: Filters Title, Search, and Chips
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { onShowFilterScreen() }
-                    ) {
-                        Text(
-                            "Filters",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = DarkBlueGray
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Default.Add, contentDescription = "Add Filter", tint = DarkBlueGray)
-                    }
-
-                    IconButton(onClick = onResetFilters) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Reset Filters", tint = MutedBlue)
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                // Search Bar
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchChange,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    placeholder = { Text("Search actions...", style = MaterialTheme.typography.bodyMedium) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                    shape = RoundedCornerShape(26.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = SoftGray,
-                        unfocusedContainerColor = SoftGray,
-                        unfocusedBorderColor = BorderGray,
-                        focusedBorderColor = MutedBlue
-                    ),
-                    singleLine = true
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Start
+            ) {
+                // Visualization Group
+                DashboardLegend(
+                    segments = segments
                 )
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.width(40.dp))
 
-                // Active Filter Chips Container
-                Surface(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
-                    color = SoftGray,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, BorderGray)
-                ) {
-                    FlowRow(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                RadialBarChart(
+                    segments = segments,
+                    modifier = Modifier.size(260.dp).padding(8.dp)
+                )
+
+                Spacer(Modifier.width(48.dp))
+
+                // Filters & Chips Group
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        if (selectedStatus != "All") {
-                            FilterChipItem("Status: $selectedStatus") { onStatusChange("All") }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { onShowFilterScreen() }
+                        ) {
+                            Text(
+                                "Filters",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = DarkBlueGray
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Default.Add, contentDescription = "Add Filter", tint = DarkBlueGray)
                         }
-                        if (selectedPriority != "All") {
-                            FilterChipItem("Priority: $selectedPriority") { onPriorityChange("All") }
+
+                        IconButton(onClick = onResetFilters) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Reset Filters", tint = MutedBlue)
                         }
-                        if (selectedStaff != "All") {
-                            FilterChipItem("Staff: $selectedStaff") { onStaffChange("All") }
-                        }
-                        if (filterActionId.isNotEmpty()) {
-                            FilterChipItem("ID: $filterActionId") { onActionIdChange("") }
-                        }
-                        if (filterCompletionRate.isNotEmpty()) {
-                            FilterChipItem("Rate: $filterCompletionRate%") { onCompletionRateChange("") }
-                        }
-                        if (selectedChannel != "All") {
-                            FilterChipItem("Channel: $selectedChannel") { onChannelChange("All") }
-                        }
-                        if (selectedSubChannel != "All") {
-                            FilterChipItem("Sub-Channel: $selectedSubChannel") { onSubChannelChange("All") }
-                        }
-                        if (selectedCategory != "All") {
-                            FilterChipItem("Category: $selectedCategory") { onCategoryChange("All") }
-                        }
-                        if (selectedSubCategory != "All") {
-                            FilterChipItem("Sub-Category: $selectedSubCategory") { onSubCategoryChange("All") }
-                        }
-                        if (selectedSubCategory2 != "All") {
-                            FilterChipItem("2nd Sub-Category: $selectedSubCategory2") { onSubCategory2Change("All") }
-                        }
-                        if (selectedAssignedBy != "All") {
-                            FilterChipItem("Assigned By: $selectedAssignedBy") { onAssignedByChange("All") }
-                        }
-                        if (showMyActionsOnly) {
-                            FilterChipItem("My Actions Only") { onMyActionsOnlyChange(false) }
-                        }
-                        if (showAssignedByMeOnly) {
-                            FilterChipItem("Assigned By Me Only") { onAssignedByMeOnlyChange(false) }
-                        }
-                        if (selectedStartDate != null || selectedEndDate != null) {
-                            val dateLabel = if (selectedStartDate != null && selectedEndDate != null) {
-                                "Date: ${Utils.formatDate(selectedStartDate)} - ${Utils.formatDate(selectedEndDate)}"
-                            } else if (selectedStartDate != null) {
-                                "From: ${Utils.formatDate(selectedStartDate)}"
-                            } else {
-                                "To: ${Utils.formatDate(selectedEndDate!!)}"
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Search Bar
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        placeholder = { Text("Search actions...", style = MaterialTheme.typography.bodyMedium) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                        shape = RoundedCornerShape(26.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = SoftGray,
+                            unfocusedContainerColor = SoftGray,
+                            unfocusedBorderColor = BorderGray,
+                            focusedBorderColor = MutedBlue
+                        ),
+                        singleLine = true
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    // Active Filter Chips Container
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                        color = SoftGray,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, BorderGray)
+                    ) {
+                        FlowRow(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (selectedStatus != "All") {
+                                FilterChipItem("Status: $selectedStatus") { onStatusChange("All") }
                             }
-                            FilterChipItem(dateLabel) { 
-                                // Reset dates logic - usually needs both to be null
-                                onResetFilters() 
+                            if (selectedPriority != "All") {
+                                FilterChipItem("Priority: $selectedPriority") { onPriorityChange("All") }
+                            }
+                            selectedStaffList.forEach { staff ->
+                                FilterChipItem("Staff: $staff") { onStaffToggle(staff) }
+                            }
+                            if (filterActionId.isNotEmpty()) {
+                                FilterChipItem("ID: $filterActionId") { onActionIdChange("") }
+                            }
+                            if (filterCompletionRate.isNotEmpty()) {
+                                FilterChipItem("Rate: $filterCompletionRate%") { onCompletionRateChange("") }
+                            }
+                            if (selectedChannel != "All") {
+                                FilterChipItem("Channel: $selectedChannel") { onChannelChange("All") }
+                            }
+                            if (selectedSubChannel != "All") {
+                                FilterChipItem("Sub-Channel: $selectedSubChannel") { onSubChannelChange("All") }
+                            }
+                            if (selectedCategory != "All") {
+                                FilterChipItem("Category: $selectedCategory") { onCategoryChange("All") }
+                            }
+                            if (selectedSubCategory != "All") {
+                                FilterChipItem("Sub-Category: $selectedSubCategory") { onSubCategoryChange("All") }
+                            }
+                            if (selectedSubCategory2 != "All") {
+                                FilterChipItem("2nd Sub-Category: $selectedSubCategory2") { onSubCategory2Change("All") }
+                            }
+                            selectedAssignedByList.forEach { assignedBy ->
+                                FilterChipItem("Assigned By: $assignedBy") { onAssignedByToggle(assignedBy) }
+                            }
+                            if (showMyActionsOnly) {
+                                FilterChipItem("My Actions Only") { onMyActionsOnlyChange(false) }
+                            }
+                            if (showAssignedByMeOnly) {
+                                FilterChipItem("Assigned By Me Only") { onAssignedByMeOnlyChange(false) }
+                            }
+                            if (selectedStartDate != null || selectedEndDate != null) {
+                                val dateLabel = if (selectedStartDate != null && selectedEndDate != null) {
+                                    "Date: ${Utils.formatDate(selectedStartDate)} - ${Utils.formatDate(selectedEndDate)}"
+                                } else if (selectedStartDate != null) {
+                                    "From: ${Utils.formatDate(selectedStartDate)}"
+                                } else {
+                                    "To: ${Utils.formatDate(selectedEndDate!!)}"
+                                }
+                                FilterChipItem(dateLabel) { 
+                                    onResetFilters() 
+                                }
                             }
                         }
                     }
@@ -711,22 +766,290 @@ fun SectionHeading(title: String) {
 }
 
 @Composable
-fun DashboardTableHeader() {
+fun ActivityDetailScreen(
+    activity: Activity?,
+    staffList: List<Staff>,
+    statusList: List<Status>,
+    channelList: List<Channel>,
+    subChannelList: List<SubChannel>,
+    categoryList: List<Category>,
+    subCategoryList: List<SubCategory>,
+    subCategory2List: List<SubCategory2>,
+    currentUser: User?,
+    onBack: () -> Unit,
+    onUpdateStaffProgress: (String, Int) -> Unit,
+    onAddAttachment: (String) -> Unit,
+    onOpenAttachment: (Attachment) -> Unit
+) {
+    if (activity == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Record not found", color = Color.Gray)
+        }
+        return
+    }
+
+    var showProgressDialogForStaffId by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.White)
+    ) {
+        // Sticky Header
+        Surface(
+            color = Color.White,
+            modifier = Modifier.fillMaxWidth().graphicsLayer(shadowElevation = 2f)
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MutedBlue)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = activity.actionNumber,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = DarkBlueGray
+                )
+            }
+        }
+
+        // Scrollable Content
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(32.dp)
+        ) {
+            // Summary Section: Priority & Status
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+                val priorityName = when(activity.priority) { 1 -> "High"; 3 -> "Low"; else -> "Medium" }
+                val statusName = activity.getStatusName(statusList)
+                
+                Column {
+                    Text("Priority :", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                    Spacer(Modifier.height(8.dp))
+                    Surface(color = SoftGray, shape = RoundedCornerShape(4.dp)) {
+                        Text(priorityName, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Column {
+                    Text("Status :", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                    Spacer(Modifier.height(8.dp))
+                    Surface(color = SoftGray, shape = RoundedCornerShape(4.dp)) {
+                        Text(statusName.uppercase(), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Utils.getStatusColor(statusName))
+                    }
+                }
+            }
+
+            // Progress Section
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Completion Overall :", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DarkBlueGray)
+                val progressFloat = (activity.completionRate.replace("%", "").toFloatOrNull() ?: 0f) / 100f
+                LinearProgressIndicator(
+                    progress = { progressFloat },
+                    modifier = Modifier.fillMaxWidth().height(12.dp).clip(CircleShape),
+                    color = Color.Black,
+                    trackColor = Color.LightGray
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Text("Completion Personal :", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DarkBlueGray)
+                activity.assignedTo.forEach { staffId ->
+                    val staffName = staffList.find { it.id == staffId }?.fullName ?: staffId
+                    val progress = activity.staffProgress[staffId] ?: 0
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = "$staffName : %$progress", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        if (staffId == currentUser?.staffId) {
+                            IconButton(onClick = { showProgressDialogForStaffId = staffId }, modifier = Modifier.size(24.dp)) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit Progress", tint = MutedBlue, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Details Section
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Action Details", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = DarkBlueGray)
+                HorizontalDivider(color = BorderGray)
+                
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        DetailField("channel :", channelList.find { it.id == activity.channel }?.name ?: "N/A")
+                        DetailField("sub-channel :", subChannelList.find { it.id == activity.subChannel }?.name ?: "N/A")
+                        DetailField("category :", categoryList.find { it.id == activity.category }?.name ?: "N/A")
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        DetailField("assigned by :", activity.assignedByName.ifBlank { "N/A" })
+                        DetailField("sub-category :", subCategoryList.find { it.id == activity.subCategory }?.name ?: "N/A")
+                        DetailField("sub-category 2 :", subCategory2List.find { it.id == activity.subCategory2 }?.name ?: "N/A")
+                    }
+                }
+            }
+
+            // Content Section
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Description :", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DarkBlueGray)
+                Surface(
+                    color = SoftGray,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp)
+                ) {
+                    Text(
+                        text = activity.description,
+                        modifier = Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DarkBlueGray
+                    )
+                }
+            }
+
+            // Files Section
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Uploaded Files :", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DarkBlueGray)
+                    
+                    Button(
+                        onClick = { onAddAttachment(activity.actionNumber) },
+                        colors = ButtonDefaults.buttonColors(containerColor = MutedBlue),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Icon(Icons.Default.Add, null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add File", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (activity.attachments.isEmpty()) {
+                    Text("No files uploaded", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                } else {
+                    Surface(
+                        color = SoftGray,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            activity.attachments.forEach { attachment ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenAttachment(attachment) }
+                                        .padding(vertical = 4.dp)
+                                ) {
+                                    Icon(Icons.Default.Info, null, tint = MutedBlue, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = attachment.fileName,
+                                        style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
+                                        color = MutedBlue
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showProgressDialogForStaffId != null) {
+        val staffId = showProgressDialogForStaffId!!
+        val currentProgress = activity.staffProgress[staffId] ?: 0
+        ProgressEditDialog(
+            staffName = staffList.find { it.id == staffId }?.fullName ?: staffId,
+            currentProgress = currentProgress,
+            onDismiss = { showProgressDialogForStaffId = null },
+            onConfirm = { newProgress ->
+                onUpdateStaffProgress(staffId, newProgress)
+                showProgressDialogForStaffId = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun DetailField(label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text = label, modifier = Modifier.width(120.dp), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        Surface(color = SoftGray, shape = RoundedCornerShape(4.dp), modifier = Modifier.weight(1f)) {
+            Text(text = value, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun ProgressEditDialog(
+    staffName: String,
+    currentProgress: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    var progressText by remember { mutableStateOf(currentProgress.toString()) }
+    
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Update Progress for $staffName") },
+        text = {
+            Column {
+                Text("Enter percentage (0-100):")
+                OutlinedTextField(
+                    value = progressText,
+                    onValueChange = { if (it.length <= 3 && it.all { char -> char.isDigit() }) progressText = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val p = progressText.toIntOrNull()?.coerceIn(0, 100) ?: 0
+                onConfirm(p)
+            }, colors = ButtonDefaults.buttonColors(containerColor = MutedBlue)) {
+                Text("Update")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(12.dp)
+    )
+}
+@Composable
+fun DashboardTableHeader(modifier: Modifier = Modifier) {
     Surface(
         color = SoftGray,
         shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
-        modifier = Modifier.fillMaxWidth().height(44.dp),
+        modifier = modifier.fillMaxWidth().height(44.dp),
         border = BorderStroke(1.dp, BorderGray)
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("ID", modifier = Modifier.weight(0.12f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
-            Text("DESCRIPTION", modifier = Modifier.weight(0.38f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
-            Text("PRIORITY", modifier = Modifier.weight(0.15f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
-            Text("STATUS", modifier = Modifier.weight(0.15f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
-            Text("TARGET DATE", modifier = Modifier.weight(0.2f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
+            Text("ID", modifier = Modifier.weight(0.08f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
+            Text("DESCRIPTION", modifier = Modifier.weight(0.3f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
+            Text("PRIORITY", modifier = Modifier.weight(0.1f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
+            Text("STATUS", modifier = Modifier.weight(0.12f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
+            Text("PROGRESS", modifier = Modifier.weight(0.1f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
+            Text("TARGET DATE", modifier = Modifier.weight(0.15f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue)
+            Text("ACTIONS", modifier = Modifier.weight(0.15f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MutedBlue, textAlign = TextAlign.Center)
         }
     }
 }
@@ -747,6 +1070,7 @@ fun ActivityItem(
     currentUser: User?,
     history: List<ActionHistory>?,
     onToggleExpansion: () -> Unit,
+    onDoubleTap: (Activity) -> Unit,
     onEdit: (Activity) -> Unit,
     onDelete: (Activity) -> Unit,
     onViewHistory: (String) -> Unit,
@@ -761,19 +1085,24 @@ fun ActivityItem(
     val priorityColor = when(activity.priority) { 1 -> Color(0xFFE67E22); 3 -> Color(0xFF95A5A6); else -> MutedBlue }
 
     Surface(
-        modifier = Modifier.fillMaxWidth().clickable { onToggleExpansion() },
+        modifier = Modifier.fillMaxWidth().pointerInput(activity) {
+            detectTapGestures(
+                onTap = { onToggleExpansion() },
+                onDoubleTap = { onDoubleTap(activity) }
+            )
+        },
         color = Color.White,
         border = BorderStroke(0.5.dp, BorderGray.copy(alpha = 0.5f))
     ) {
         Column {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // ID Column
                 Text(
                     activity.actionNumber,
-                    modifier = Modifier.weight(0.12f),
+                    modifier = Modifier.weight(0.08f),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                     color = MutedBlue
@@ -782,7 +1111,7 @@ fun ActivityItem(
                 // Description Column
                 Text(
                     activity.description,
-                    modifier = Modifier.weight(0.38f),
+                    modifier = Modifier.weight(0.3f),
                     style = MaterialTheme.typography.bodyMedium,
                     color = DarkBlueGray,
                     maxLines = 1,
@@ -793,11 +1122,11 @@ fun ActivityItem(
                 Surface(
                     color = priorityColor.copy(alpha = 0.1f),
                     shape = RoundedCornerShape(4.dp),
-                    modifier = Modifier.weight(0.15f).wrapContentWidth(Alignment.Start)
+                    modifier = Modifier.weight(0.1f).wrapContentWidth(Alignment.Start)
                 ) {
                     Text(
                         priorityName,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = priorityColor,
                         fontWeight = FontWeight.Bold
@@ -808,35 +1137,55 @@ fun ActivityItem(
                 Surface(
                     color = statusColor.copy(alpha = 0.1f),
                     shape = RoundedCornerShape(4.dp),
-                    modifier = Modifier.weight(0.15f).wrapContentWidth(Alignment.Start)
+                    modifier = Modifier.weight(0.12f).wrapContentWidth(Alignment.Start)
                 ) {
                     Text(
                         statusName.uppercase(),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
                         fontWeight = FontWeight.Bold
                     )
                 }
 
+                // Progress Column
+                Text(
+                    activity.completionRate,
+                    modifier = Modifier.weight(0.1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MutedBlue
+                )
+
                 // Date Column
                 Text(
                     activity.targetDate,
-                    modifier = Modifier.weight(0.2f),
+                    modifier = Modifier.weight(0.15f),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Gray
                 )
+
+                // Actions Column
+                Row(
+                    modifier = Modifier.weight(0.15f),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { onViewHistory(activity.actionNumber) }, modifier = Modifier.size(28.dp)) { 
+                        Icon(Icons.AutoMirrored.Filled.List, null, tint = MutedBlue, modifier = Modifier.size(18.dp)) 
+                    }
+                    IconButton(onClick = { onEdit(activity) }, modifier = Modifier.size(28.dp)) { 
+                        Icon(Icons.Default.Edit, null, tint = MutedBlue, modifier = Modifier.size(18.dp)) 
+                    }
+                    IconButton(onClick = { onDelete(activity) }, modifier = Modifier.size(28.dp)) { 
+                        Icon(Icons.Default.Delete, null, tint = Color(0xFFE74C3C), modifier = Modifier.size(18.dp)) 
+                    }
+                }
             }
 
             if (isExpanded) {
                 Box(modifier = Modifier.fillMaxWidth().background(SoftGray.copy(alpha = 0.3f)).padding(16.dp)) {
                     Column {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            IconButton(onClick = { onViewHistory(activity.actionNumber) }) { Icon(Icons.AutoMirrored.Filled.List, null, tint = MutedBlue) }
-                            IconButton(onClick = { onEdit(activity) }) { Icon(Icons.Default.Edit, null, tint = MutedBlue) }
-                            IconButton(onClick = { onDelete(activity) }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFE74C3C)) }
-                        }
-                        
                         val assignedToNames = activity.getAssignedToNames(staffList).joinToString(", ")
                         DetailItem("Assigned To", assignedToNames.ifBlank { "Unassigned" }, Icons.Default.Person)
                         
@@ -1343,10 +1692,10 @@ fun FilterScreen(
     onOpenStartDatePicker: () -> Unit,
     endDate: Long?,
     onOpenEndDatePicker: () -> Unit,
-    selectedAssignedBy: String,
-    onAssignedByChange: (String) -> Unit,
-    selectedAssignedTo: String,
-    onAssignedToChange: (String) -> Unit,
+    selectedAssignedByList: List<String>,
+    onAssignedByToggle: (String) -> Unit,
+    selectedAssignedToList: List<String>,
+    onAssignedToToggle: (String) -> Unit,
     selectedChannel: String,
     onChannelChange: (String) -> Unit,
     selectedCategory: String,
@@ -1415,8 +1764,22 @@ fun FilterScreen(
 
                     SectionHeading("RESPONSIBILITY")
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FilterDropdownStyled("Assigned By", selectedAssignedBy, staffOptions, onAssignedByChange, Icons.Default.AccountCircle, Modifier.weight(1f))
-                        FilterDropdownStyled("Assigned To", selectedAssignedTo, staffOptions, onAssignedToChange, Icons.Default.Person, Modifier.weight(1f))
+                        FilterMultiSelectDropdownStyled(
+                            "Assigned By", 
+                            selectedAssignedByList, 
+                            staffOptions.filter { it != "All" }, 
+                            onAssignedByToggle, 
+                            Icons.Default.AccountCircle, 
+                            Modifier.weight(1f)
+                        )
+                        FilterMultiSelectDropdownStyled(
+                            "Assigned To", 
+                            selectedAssignedToList, 
+                            staffOptions.filter { it != "All" }, 
+                            onAssignedToToggle, 
+                            Icons.Default.Person, 
+                            Modifier.weight(1f)
+                        )
                     }
 
                     SectionHeading("CATEGORIZATION")
@@ -1523,6 +1886,73 @@ fun FilterDropdownStyled(label: String, selected: String, options: List<String>,
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FilterMultiSelectDropdownStyled(
+    label: String,
+    selectedItems: List<String>,
+    options: List<String>,
+    onToggleSelection: (String) -> Unit,
+    icon: ImageVector,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val displayValue = when {
+        selectedItems.isEmpty() -> "All"
+        selectedItems.size == 1 -> selectedItems.first()
+        else -> "${selectedItems.size} selected"
+    }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = modifier
+    ) {
+        OutlinedTextField(
+            value = displayValue,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label, fontSize = 9.sp, color = MutedBlue, fontWeight = FontWeight.Bold) },
+            leadingIcon = { Icon(icon, null, tint = MutedBlue, modifier = Modifier.size(16.dp)) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth().heightIn(min = 44.dp),
+            shape = RoundedCornerShape(8.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = Color.White,
+                focusedContainerColor = Color.White,
+                unfocusedBorderColor = BorderGray,
+                focusedBorderColor = MutedBlue
+            ),
+            textStyle = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(Color.White)
+        ) {
+            options.forEach { option ->
+                val isSelected = selectedItems.contains(option)
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = isSelected,
+                                onCheckedChange = null,
+                                colors = CheckboxDefaults.colors(checkedColor = MutedBlue)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(option, fontSize = 12.sp, color = DarkBlueGray)
+                        }
+                    },
+                    onClick = {
+                        onToggleSelection(option)
+                    }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun FilterDateFieldStyled(label: String, date: Long?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val dateText = date?.let { Utils.formatDate(it) } ?: "Select"
@@ -1543,5 +1973,64 @@ fun FilterDateFieldStyled(label: String, date: Long?, onClick: () -> Unit, modif
         ),
         textStyle = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
     )
+}
+
+@Composable
+fun SimpleVerticalScrollbar(
+    listState: LazyListState,
+    modifier: Modifier = Modifier
+) {
+    val coroutineScope = rememberCoroutineScope()
+    
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(10.dp)
+            .background(Color.Black.copy(alpha = 0.05f), RoundedCornerShape(5.dp))
+    ) {
+        val totalItems = listState.layoutInfo.totalItemsCount
+        if (totalItems == 0) return@BoxWithConstraints
+
+        val visibleItems = listState.layoutInfo.visibleItemsInfo.size
+        val firstVisible = listState.firstVisibleItemIndex
+
+        val trackHeight = maxHeight
+        val thumbHeight = (trackHeight * (visibleItems.toFloat() / totalItems)).coerceAtLeast(40.dp)
+        val scrollableHeight = trackHeight - thumbHeight
+        
+        // Calculate thumb offset based on first visible item
+        val thumbOffset = if (totalItems > visibleItems) {
+            val progress = firstVisible.toFloat() / (totalItems - visibleItems)
+            scrollableHeight * progress.coerceIn(0f, 1f)
+        } else 0.dp
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(thumbHeight)
+                .offset(y = thumbOffset)
+                .background(Color.Gray.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
+        )
+        
+        // Invisible overlay for the full track to handle dragging
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(totalItems, trackHeight) {
+                    val trackHeightPx = size.height.toFloat()
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        // Calculate target position in the list based on click/drag Y relative to track
+                        val positionY = change.position.y
+                        val ratio = (positionY / trackHeightPx).coerceIn(0f, 1f)
+                        val targetIndex = (ratio * totalItems).toInt()
+                        
+                        coroutineScope.launch {
+                            listState.scrollToItem(targetIndex.coerceIn(0, (totalItems - 1).coerceAtLeast(0)))
+                        }
+                    }
+                }
+        )
+    }
 }
 

@@ -42,6 +42,7 @@ class AppViewModel(
     var currentScreen by mutableStateOf(Screen.Login)
     var currentUser by mutableStateOf<User?>(null)
     var editingActivity by mutableStateOf<Activity?>(null)
+    var selectedDetailId by mutableStateOf<String?>(null)
     
     // File Viewing State
     var viewingAttachment by mutableStateOf<Attachment?>(null)
@@ -52,7 +53,7 @@ class AppViewModel(
     var filterActionId by mutableStateOf("")
     var filterCompletionRate by mutableStateOf("")
     var selectedStatus by mutableStateOf("All")
-    var selectedStaff by mutableStateOf("All")
+    var selectedStaffList by mutableStateOf<List<String>>(emptyList())
     var selectedPriority by mutableStateOf("All")
     var selectedChannel by mutableStateOf("All")
     var selectedSubChannel by mutableStateOf("All")
@@ -61,7 +62,7 @@ class AppViewModel(
     var selectedSubCategory2Filter by mutableStateOf("All")
     var selectedStartDate by mutableStateOf<Long?>(null)
     var selectedEndDate by mutableStateOf<Long?>(null)
-    var selectedAssignedBy by mutableStateOf("All")
+    var selectedAssignedByList by mutableStateOf<List<String>>(emptyList())
     
     // Search query from the Dashboard Top Bar
     var searchQuery by mutableStateOf("")
@@ -541,7 +542,7 @@ class AppViewModel(
         filterActionId = ""
         filterCompletionRate = ""
         selectedStatus = "All"
-        selectedStaff = "All"
+        selectedStaffList = emptyList()
         selectedPriority = "All"
         selectedChannel = "All"
         selectedSubChannel = "All"
@@ -550,12 +551,40 @@ class AppViewModel(
         selectedSubCategory2Filter = "All"
         selectedStartDate = null
         selectedEndDate = null
-        selectedAssignedBy = "All"
+        selectedAssignedByList = emptyList()
         
         searchQuery = ""
         showMyActionsOnly = false
         showAssignedByMeOnly = false
         selectedSortOrder = "Lately Added"
+    }
+
+    fun toggleStaffFilter(name: String) {
+        if (name == "All") {
+            selectedStaffList = emptyList()
+            return
+        }
+        val current = selectedStaffList.toMutableList()
+        if (current.contains(name)) {
+            current.remove(name)
+        } else {
+            current.add(name)
+        }
+        selectedStaffList = current
+    }
+
+    fun toggleAssignedByFilter(name: String) {
+        if (name == "All") {
+            selectedAssignedByList = emptyList()
+            return
+        }
+        val current = selectedAssignedByList.toMutableList()
+        if (current.contains(name)) {
+            current.remove(name)
+        } else {
+            current.add(name)
+        }
+        selectedAssignedByList = current
     }
 
     fun toggleExpansion(actionNumber: String) {
@@ -632,14 +661,15 @@ class AppViewModel(
                 else -> statusName.equals(selectedStatus, ignoreCase = true)
             }
 
-            val matchesStaff = selectedStaff == "All" || activity.getAssignedToNames(staffList).any { staffName ->
-                staffName.equals(selectedStaff, ignoreCase = true)
+            val matchesStaff = selectedStaffList.isEmpty() || activity.getAssignedToNames(staffList).any { staffName ->
+                selectedStaffList.any { selected -> staffName.equals(selected, ignoreCase = true) }
             }
             
-            val matchesAssignedBy = selectedAssignedBy == "All" || (
-                activity.assignedByName.equals(selectedAssignedBy, ignoreCase = true) ||
-                staffList.find { it.id == activity.assignedById }?.name.equals(selectedAssignedBy, ignoreCase = true)
-            )
+            val matchesAssignedBy = selectedAssignedByList.isEmpty() || selectedAssignedByList.any { selected ->
+                activity.assignedByName.equals(selected, ignoreCase = true) ||
+                staffList.find { it.id == activity.assignedById }?.fullName.equals(selected, ignoreCase = true) ||
+                staffList.find { it.id == activity.assignedById }?.name.equals(selected, ignoreCase = true)
+            }
 
             val matchesChannel = if (selectedChannel == "All") true 
                                  else channelList.find { it.name == selectedChannel }?.id == activity.channel
