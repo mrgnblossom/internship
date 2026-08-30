@@ -290,8 +290,14 @@ class AppViewModel(
                     currentProgress.values.sum().toFloat() / currentProgress.size
                 } else 0f
                 
-                val finalCompletionRate = if (activityData.completionRate != "${avgProgress.toInt()}%") {
-                    // Manual override from form
+                val assigneesChanged = editingActivity != null && 
+                                      editingActivity!!.assignedTo.toSet() != finalActivity.assignedTo.toSet()
+
+                val finalCompletionRate = if (assigneesChanged) {
+                    // If assignees changed, force recalculate cumulative progress
+                    "${avgProgress.toInt()}%"
+                } else if (activityData.completionRate != "${avgProgress.toInt()}%") {
+                    // Manual override from form (user specifically typed a value)
                     activityData.completionRate
                 } else {
                     "${avgProgress.toInt()}%"
@@ -374,7 +380,13 @@ class AppViewModel(
                 expandedActionId = actionId
                 lastEditedActionId = actionId
                 refresh()
-                currentScreen = Screen.Dashboard
+                
+                if (selectedDetailId != null) {
+                    selectedDetailId = actionId
+                    currentScreen = Screen.ActivityDetails
+                } else {
+                    currentScreen = Screen.Dashboard
+                }
             } catch (e: Exception) {
                 println("Error saving activity: ${e.message}")
                 errorMessage = "Failed to save changes. Please check connection."
@@ -552,6 +564,7 @@ class AppViewModel(
         selectedStartDate = null
         selectedEndDate = null
         selectedAssignedByList = emptyList()
+        selectedDetailId = null
         
         searchQuery = ""
         showMyActionsOnly = false
@@ -711,5 +724,21 @@ class AppViewModel(
 
     fun getScopeFilteredActivities(): List<Activity> {
         return getFilteredActivities(excludeStatus = true)
+    }
+
+    fun exportRecords() {
+        val filtered = getFilteredActivities()
+        val csv = Utils.convertToCSV(
+            filtered,
+            userCredentials,
+            staffList,
+            statusList,
+            channelList,
+            subChannelList,
+            categoryList,
+            subCategoryList,
+            subCategory2List
+        )
+        getPlatform().saveFile("exported_actions.csv", csv)
     }
 }

@@ -65,8 +65,7 @@ fun App() {
         } else if (viewModel.currentScreen == Screen.Filter) {
             var tempStartDate by remember { mutableStateOf<Long?>(null) }
             var tempEndDate by remember { mutableStateOf<Long?>(null) }
-            var pickingStartDate by remember { mutableStateOf(value = false) }
-            var pickingEndDate by remember { mutableStateOf(value = false) }
+            var pickingDate by remember { mutableStateOf(value = false) }
 
             FilterScreen(
                 actionId = viewModel.filterActionId,
@@ -78,9 +77,8 @@ fun App() {
                 selectedStatus = viewModel.selectedStatus,
                 onStatusChange = { viewModel.selectedStatus = it },
                 startDate = tempStartDate ?: viewModel.selectedStartDate,
-                onOpenStartDatePicker = { pickingStartDate = true },
                 endDate = tempEndDate ?: viewModel.selectedEndDate,
-                onOpenEndDatePicker = { pickingEndDate = true },
+                onOpenDatePicker = { pickingDate = true },
                 selectedAssignedByList = viewModel.selectedAssignedByList,
                 onAssignedByToggle = { viewModel.toggleAssignedByFilter(it) },
                 selectedAssignedToList = viewModel.selectedStaffList,
@@ -115,9 +113,6 @@ fun App() {
                 subCategory2Options = listOf("All") + viewModel.subCategory2List.asSequence()
                     .filter { sub2 -> (viewModel.selectedSubCategoryFilter == "All") || (viewModel.subCategoryList.find { it.name == viewModel.selectedSubCategoryFilter }?.id == sub2.subCategoryId) }
                     .map { it.name }.toList(),
-                onCancel = {
-                    viewModel.currentScreen = Screen.Dashboard
-                },
                 onApply = {
                     if (tempStartDate != null) viewModel.selectedStartDate = tempStartDate
                     if (tempEndDate != null) viewModel.selectedEndDate = tempEndDate
@@ -125,25 +120,15 @@ fun App() {
                 }
             )
 
-            if (pickingStartDate) {
+            if (pickingDate) {
                 DateFilterDialog(
                     initialStartDate = tempStartDate ?: viewModel.selectedStartDate,
-                    initialEndDate = null,
-                    onDismiss = { pickingStartDate = false },
-                    onConfirm = { start, _ ->
-                        tempStartDate = start
-                        pickingStartDate = false
-                    }
-                )
-            }
-            if (pickingEndDate) {
-                DateFilterDialog(
-                    initialStartDate = null,
                     initialEndDate = tempEndDate ?: viewModel.selectedEndDate,
-                    onDismiss = { pickingEndDate = false },
-                    onConfirm = { _, end ->
+                    onDismiss = { pickingDate = false },
+                    onConfirm = { start, end ->
+                        tempStartDate = start
                         tempEndDate = end
-                        pickingEndDate = false
+                        pickingDate = false
                     }
                 )
             }
@@ -190,14 +175,7 @@ fun App() {
                                 }
                             },
                             actions = {
-                                if (viewModel.currentScreen == Screen.Dashboard) {
-                                    IconButton(onClick = { viewModel.refresh() }) {
-                                        Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.refresh))
-                                    }
-                                }
-                                IconButton(onClick = { viewModel.logout() }) {
-                                    Icon(if (viewModel.currentUser != null) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.AccountCircle, contentDescription = stringResource(Res.string.auth_action))
-                                }
+                                // Removed refresh and profile icons as requested
                             },
                             colors = TopAppBarDefaults.topAppBarColors(
                                 containerColor = MaterialTheme.colorScheme.surface,
@@ -263,12 +241,15 @@ fun App() {
                                         onCompletionRateChange = { viewModel.filterCompletionRate = it },
                                         selectedAssignedByList = viewModel.selectedAssignedByList,
                                         onAssignedByToggle = { viewModel.toggleAssignedByFilter(it) },
+                                        showPercentages = viewModel.showDashboardPercentages,
+                                        onTogglePercentages = { viewModel.showDashboardPercentages = it },
                                         showMyActionsOnly = viewModel.showMyActionsOnly,
                                         onMyActionsOnlyChange = { viewModel.showMyActionsOnly = it },
                                         showAssignedByMeOnly = viewModel.showAssignedByMeOnly,
                                         onAssignedByMeOnlyChange = { viewModel.showAssignedByMeOnly = it },
                                         onResetFilters = { viewModel.resetFilters() },
-                                        onShowFilterScreen = { viewModel.currentScreen = Screen.Filter }
+                                        onShowFilterScreen = { viewModel.currentScreen = Screen.Filter },
+                                        onExport = { viewModel.exportRecords() }
                                     )
 
                                     Box(modifier = Modifier.weight(1f)) {
@@ -323,6 +304,7 @@ fun App() {
                                                                 },
                                                                 onEdit = { act: Activity ->
                                                                     viewModel.editingActivity = act
+                                                                    viewModel.selectedDetailId = null
                                                                     viewModel.currentScreen = Screen.ActivityForm
                                                                 },
                                                                 onDelete = { act: Activity -> viewModel.deleteActivity(act.actionNumber) },
@@ -421,6 +403,7 @@ fun App() {
                                                 Button(
                                                     onClick = { 
                                                         viewModel.editingActivity = null
+                                                        viewModel.selectedDetailId = null
                                                         viewModel.currentScreen = Screen.ActivityForm
                                                         isSidebarVisible = false 
                                                     },
@@ -443,6 +426,7 @@ fun App() {
 
                                                 Button(
                                                     onClick = { 
+                                                        viewModel.selectedDetailId = null
                                                         viewModel.currentScreen = Screen.Filter
                                                         isSidebarVisible = false 
                                                     },
@@ -465,6 +449,7 @@ fun App() {
 
                                                 Button(
                                                     onClick = { 
+                                                        viewModel.selectedDetailId = null
                                                         viewModel.currentScreen = Screen.Attachments
                                                         isSidebarVisible = false 
                                                     },
@@ -537,7 +522,10 @@ fun App() {
                                 subCategoryList = viewModel.subCategoryList,
                                 subCategory2List = viewModel.subCategory2List,
                                 currentUser = viewModel.currentUser,
-                                onBack = { viewModel.currentScreen = Screen.Dashboard },
+                                onBack = { 
+                                    viewModel.selectedDetailId = null
+                                    viewModel.currentScreen = Screen.Dashboard 
+                                },
                                 onUpdateStaffProgress = { staffId, progress ->
                                     activity?.let {
                                         viewModel.updateStaffProgress(it.actionNumber, staffId, progress)
@@ -546,7 +534,11 @@ fun App() {
                                 onAddAttachment = {
                                     viewModel.pickAndAddAttachment(it)
                                 },
-                                onOpenAttachment = { att -> viewModel.openAttachment(att) }
+                                onOpenAttachment = { att -> viewModel.openAttachment(att) },
+                                onEdit = { act ->
+                                    viewModel.editingActivity = act
+                                    viewModel.currentScreen = Screen.ActivityForm
+                                }
                             )
                         }
                         Screen.ActivityForm -> {
@@ -559,7 +551,13 @@ fun App() {
                                 categoryList = viewModel.categoryList,
                                 subCategoryList = viewModel.subCategoryList,
                                 subCategory2List = viewModel.subCategory2List,
-                                onBack = { viewModel.currentScreen = Screen.Dashboard },
+                                onBack = { 
+                                    if (viewModel.selectedDetailId != null) {
+                                        viewModel.currentScreen = Screen.ActivityDetails
+                                    } else {
+                                        viewModel.currentScreen = Screen.Dashboard
+                                    }
+                                },
                                 onConfirm = { act: Activity -> viewModel.addOrUpdateActivity(act) }
                             )
                         }
@@ -589,7 +587,11 @@ fun App() {
                                     imageBytes = imageBytes,
                                     isLoading = viewModel.isLoading,
                                     onBack = { 
-                                        viewModel.currentScreen = Screen.Attachments
+                                        if (viewModel.selectedDetailId != null) {
+                                            viewModel.currentScreen = Screen.ActivityDetails
+                                        } else {
+                                            viewModel.currentScreen = Screen.Attachments
+                                        }
                                         viewModel.viewingAttachment = null
                                         viewModel.viewingFileContent = null
                                         viewModel.viewingFileBytes = null
