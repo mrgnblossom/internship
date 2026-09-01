@@ -135,6 +135,56 @@ class AppViewModel(
         return statusList.find { it.name.equals(name, ignoreCase = true) }?.id ?: 1
     }
 
+    private fun resolveStaffId(idOrName: String): String {
+        val trimmed = idOrName.trim()
+        if (trimmed.isEmpty()) return ""
+        // Try to find by ID first
+        val byId = staffList.find { it.id.trim().equals(trimmed, ignoreCase = true) }
+        if (byId != null) return byId.id
+        // Try to find by Name
+        val byName = staffList.find { it.fullName.trim().equals(trimmed, ignoreCase = true) || it.name.trim().equals(trimmed, ignoreCase = true) }
+        return byName?.id ?: trimmed
+    }
+
+    private fun syncActivityProgress(activity: Activity): Activity {
+        val normalizedAssignees = activity.assignedTo
+            .map { resolveStaffId(it) }
+            .filter { it.isNotBlank() }
+            .distinct()
+            
+        val currentProgress = activity.staffProgress.mapKeys { resolveStaffId(it.key) }.toMutableMap()
+        
+        // Ensure all assignees are in the progress map
+        normalizedAssignees.forEach { staffId ->
+            if (staffId !in currentProgress) {
+                currentProgress[staffId] = 0
+            }
+        }
+        
+        // Remove progress for people no longer assigned
+        val keysToRemove = currentProgress.keys.filter { it !in normalizedAssignees }
+        keysToRemove.forEach { currentProgress.remove(it) }
+        
+        val avgProgress = if (normalizedAssignees.isNotEmpty()) {
+            currentProgress.values.sum().toFloat() / normalizedAssignees.size
+        } else 0f
+        
+        val completionInt = avgProgress.toInt()
+        val syncedStatus = when {
+            completionInt == 100 -> getStatusId("finished")
+            completionInt > 0 -> getStatusId("in progress")
+            activity.actionStatus == getStatusId("finished") || activity.actionStatus == getStatusId("in progress") -> getStatusId("assigned")
+            else -> activity.actionStatus
+        }
+        
+        return activity.copy(
+            assignedTo = normalizedAssignees,
+            staffProgress = currentProgress,
+            completionRate = "$completionInt%",
+            actionStatus = syncedStatus
+        )
+    }
+
     private fun isPriorityMatch(activityPriority: Int, targetPriority: String): Boolean {
         if (targetPriority == "All") return true
         val name = getPriorityName(activityPriority).lowercase()
@@ -167,7 +217,17 @@ class AppViewModel(
                 val fetchedAssignedBy = apiService.getAssignedBy()
                 val fetchedHistory = apiService.getActionHistory(null)
 
+                // Apply metadata BEFORE processing activities to ensure resolveStaffId works
                 priorityDefinitions = fetchedPriorityValues
+                staffList = fetchedStaff
+                statusList = fetchedStatus
+                channelList = fetchedChannels
+                subChannelList = fetchedSubChannels
+                categoryList = fetchedCategories
+                subCategoryList = fetchedSubCategories
+                subCategory2List = fetchedSubCategories2
+                roleList = fetchedRoles
+                staffRoleList = fetchedStaffRoles
 
                 activities = fetchedActivities.map { activity ->
                     val matchingPriority = fetchedPriorities.find {
@@ -182,12 +242,15 @@ class AppViewModel(
                         recordActionId.equals(activity.actionNumber.trim(), ignoreCase = true) ||
                         recordActionId.replace("ACT-", "").equals(targetId, ignoreCase = true)
                     }
-                    
                     val firstMatch = matchingAssignedBy.firstOrNull()
-                    val pulledAssignedTo = matchingAssignedBy.flatMap { it.assignedTo }
-                    
-                    val finalAssignedTo = (activity.assignedTo + pulledAssignedTo).distinct()
 
+                    // Fallback to AssignedBy only if the activity's assignedTo list is empty
+                    val resolvedAssignedTo = if (activity.assignedTo.isEmpty()) {
+                        matchingAssignedBy.flatMap { it.assignedTo }
+                    } else {
+                        activity.assignedTo
+                    }
+                    
                     val activityHistory = fetchedHistory.filter { record ->
                         val recordActionId = record.actionId.trim()
                         recordActionId.equals(targetId, ignoreCase = true) || 
@@ -196,7 +259,10 @@ class AppViewModel(
                     }.sortedWith(compareBy<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenBy { it.id })
                     
                     val latestHistory = activityHistory.lastOrNull()
-                    val resolvedLastUpdatedBy = latestHistory?.createdBy ?: firstMatch?.assignedById ?: activity.assignedById
+                    val resolvedLastUpdatedBy = latestHistory?.createdBy ?: activity.assignedById
+
+                    val resolvedAssignedById = resolveStaffId(firstMatch?.assignedById ?: activity.assignedById)
+                    val resolvedAssignedByName = firstMatch?.assignedByName ?: activity.assignedByName
 
                     val nestedAttachments = activity.attachments
                     val standaloneMatch = fetchedAttachments.filter { attachment ->
@@ -208,44 +274,17 @@ class AppViewModel(
                         .distinctBy { it.attachmentId }
                         .filter { it.attachmentId.isNotBlank() }
 
-                    // Reconstruct staff progress from history
-                    val reconstructedProgress = finalAssignedTo.associateWith { staffId ->
-                        val staffLatest = activityHistory
-                            .filter { it.updatedBy.trim().equals(staffId.trim(), ignoreCase = true) }
-                            .lastOrNull()
-                        staffLatest?.completionRate ?: 0
-                    }.toMutableMap()
-
-                    // If the map is empty but there's a completion rate, or if the average doesn't match
-                    // and we have an override history record, we should respect the activity's rate.
-                    val avgReconstructed = if (reconstructedProgress.isNotEmpty()) reconstructedProgress.values.sum().toFloat() / reconstructedProgress.size else 0f
-                    val activityRateInt = activity.completionRate.replace("%", "").toIntOrNull() ?: 0
-                    
-                    // If no one has progress recorded but the activity has 100%, assume everyone is done
-                    if (avgReconstructed == 0f && activityRateInt == 100) {
-                        reconstructedProgress.keys.forEach { reconstructedProgress[it] = 100 }
-                    }
-
-                    activity.copy(
-                        assignedTo = finalAssignedTo,
+                    // Apply unified sync logic (trusting activity.staffProgress)
+                    syncActivityProgress(activity.copy(
+                        assignedTo = resolvedAssignedTo,
                         attachments = allAttachments,
                         priority = matchingPriority,
-                        assignedById = firstMatch?.assignedById ?: activity.assignedById,
-                        assignedByName = firstMatch?.assignedByName ?: activity.assignedByName,
                         lastUpdatedBy = resolvedLastUpdatedBy,
-                        staffProgress = reconstructedProgress
-                    )
+                        assignedById = resolvedAssignedById,
+                        assignedByName = resolvedAssignedByName
+                    ))
                 }
 
-                staffList = fetchedStaff
-                statusList = fetchedStatus
-                channelList = fetchedChannels
-                subChannelList = fetchedSubChannels
-                categoryList = fetchedCategories
-                subCategoryList = fetchedSubCategories
-                subCategory2List = fetchedSubCategories2
-                roleList = fetchedRoles
-                staffRoleList = fetchedStaffRoles
                 errorMessage = null
             } catch (e: Exception) {
                 errorMessage = e.message ?: "Failed to fetch data"
@@ -273,44 +312,11 @@ class AppViewModel(
     fun addOrUpdateActivity(activityData: Activity) {
         scope.launch {
             try {
-                var finalActivity = activityData.copy(
+                val finalActivity = syncActivityProgress(activityData.copy(
                     lastUpdatedBy = currentUser?.staffId ?: "Unknown"
-                )
+                ))
 
-                val currentProgress = (editingActivity?.staffProgress ?: emptyMap()).toMutableMap()
-                val keysToRemove = currentProgress.keys.filter { it !in finalActivity.assignedTo }
-                keysToRemove.forEach { currentProgress.remove(it) }
-                finalActivity.assignedTo.forEach { staffId ->
-                    if (staffId !in currentProgress) {
-                        currentProgress[staffId] = 0
-                    }
-                }
-                
-                val avgProgress = if (currentProgress.isNotEmpty()) {
-                    currentProgress.values.sum().toFloat() / currentProgress.size
-                } else 0f
-                
-                val assigneesChanged = editingActivity != null && 
-                                      editingActivity!!.assignedTo.toSet() != finalActivity.assignedTo.toSet()
-
-                val finalCompletionRate = if (assigneesChanged) {
-                    // If assignees changed, force recalculate cumulative progress
-                    "${avgProgress.toInt()}%"
-                } else if (activityData.completionRate != "${avgProgress.toInt()}%") {
-                    // Manual override from form (user specifically typed a value)
-                    activityData.completionRate
-                } else {
-                    "${avgProgress.toInt()}%"
-                }
-                
-                val completionInt = finalCompletionRate.replace("%", "").toIntOrNull() ?: 0
-                val isFinished = completionInt == 100
-
-                finalActivity = finalActivity.copy(
-                    staffProgress = currentProgress,
-                    completionRate = finalCompletionRate,
-                    actionStatus = if (isFinished) getStatusId("finished") else if (completionInt > 0) getStatusId("in progress") else finalActivity.actionStatus
-                )
+                val completionInt = finalActivity.completionRate.replace("%", "").toIntOrNull() ?: 0
                 
                 val actionId = if (editingActivity == null) {
                     val nextNum = activities
@@ -366,14 +372,16 @@ class AppViewModel(
                 }
                 
                 // Record this change in history
+                val now = getPlatform().currentDateTime
                 val historyRecord = ActionHistory(
                     id = (10000..99999).random().toLong(),
                     actionId = actionId,
-                    createdAt = getPlatform().currentDateTime,
+                    createdAt = now,
                     createdBy = currentUser?.staffId ?: "Anonymous",
-                    updatedAt = getPlatform().currentDateTime,
+                    updatedAt = now,
                     updatedBy = currentUser?.staffId ?: "Anonymous", 
-                    completionRate = completionInt
+                    completionRate = completionInt,
+                    actionResponse = if (editingActivity == null) "Record Created" else "Record Updated"
                 )
                 apiService.addHistoryRecord(historyRecord)
                 
@@ -395,52 +403,48 @@ class AppViewModel(
         }
     }
 
-    fun updateStaffProgress(actionNumber: String, staffId: String, progress: Int) {
+    fun updateStaffProgress(actionNumber: String, staffId: String, progress: Int, response: String = "") {
         scope.launch {
             try {
                 val activity = activities.find { it.actionNumber == actionNumber } ?: return@launch
                 
-                val avgProgress: Float
-                var finalStatus = activity.actionStatus
                 val updatedProgressMap = activity.staffProgress.toMutableMap()
+                val targetId = if (staffId == "AGGREGATED") "AGGREGATED" else resolveStaffId(staffId)
 
-                if (staffId == "AGGREGATED") {
+                val updatedActivity = if (targetId == "AGGREGATED") {
                     // Manual override of the overall completion rate
-                    avgProgress = progress.toFloat()
+                    activity.copy(
+                        completionRate = "$progress%",
+                        actionStatus = when {
+                            progress == 100 -> getStatusId("finished")
+                            progress > 0 -> getStatusId("in progress")
+                            else -> getStatusId("assigned")
+                        },
+                        lastUpdatedBy = currentUser?.staffId ?: "Anonymous"
+                    )
                 } else {
-                    // Normal per-staff update
-                    updatedProgressMap[staffId] = progress.coerceIn(0, 100)
-                    avgProgress = if (updatedProgressMap.isNotEmpty()) {
-                        updatedProgressMap.values.sum().toFloat() / updatedProgressMap.size
-                    } else progress.toFloat()
+                    updatedProgressMap[targetId] = progress.coerceIn(0, 100)
+                    syncActivityProgress(activity.copy(
+                        staffProgress = updatedProgressMap,
+                        lastUpdatedBy = currentUser?.staffId ?: "Anonymous"
+                    ))
                 }
-                
-                val isFinished = (staffId == "AGGREGATED" && progress == 100) || 
-                                 (staffId != "AGGREGATED" && updatedProgressMap.isNotEmpty() && updatedProgressMap.values.all { it == 100 })
-                
-                finalStatus = if (isFinished) getStatusId("finished") 
-                              else if (avgProgress > 0) getStatusId("in progress") 
-                              else activity.actionStatus
-
-                val updatedActivity = activity.copy(
-                    id = activity.id.ifBlank { activity.actionNumber },
-                    staffProgress = updatedProgressMap,
-                    completionRate = "${avgProgress.toInt()}%",
-                    actionStatus = finalStatus,
-                    lastUpdatedBy = currentUser?.staffId ?: "Anonymous"
-                )
                 
                 apiService.updateActivity(updatedActivity)
 
                 // Record this update in history
+                val now = getPlatform().currentDateTime
+                val overallProgressInt = updatedActivity.completionRate.replace("%", "").toIntOrNull() ?: 0
+                
                 val historyRecord = ActionHistory(
                     id = (10000..99999).random().toLong(),
                     actionId = actionNumber,
-                    createdAt = getPlatform().currentDateTime,
+                    createdAt = now,
                     createdBy = currentUser?.staffId ?: "Anonymous",
-                    updatedAt = getPlatform().currentDateTime,
+                    updatedAt = now,
                     updatedBy = currentUser?.staffId ?: "Anonymous",
-                    completionRate = avgProgress.toInt()
+                    completionRate = if (targetId == "AGGREGATED") progress else overallProgressInt,
+                    actionResponse = if (targetId == "AGGREGATED") "Overall Progress Updated: $response" else response.ifBlank { "Progress Updated" }
                 )
                 apiService.addHistoryRecord(historyRecord)
 
@@ -621,7 +625,7 @@ class AppViewModel(
         scope.launch {
             try {
                 val history = apiService.getActionHistory(null)
-                historyCache = historyCache + ("GLOBAL" to history.sortedByDescending { Utils.getTimestamp(it.updatedAt) ?: 0L })
+                historyCache = historyCache + ("GLOBAL" to history.sortedWith(compareByDescending<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenByDescending { it.id }))
             } catch (_: Exception) {}
         }
     }
@@ -638,7 +642,7 @@ class AppViewModel(
                     recordActionId.replace("ACT-", "").equals(targetId, ignoreCase = true)
                 }.distinctBy { it.id }
                 
-                historyCache = historyCache + (actionNumber to filtered.sortedByDescending { Utils.getTimestamp(it.updatedAt) ?: 0L })
+                historyCache = historyCache + (actionNumber to filtered.sortedWith(compareByDescending<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenByDescending { it.id }))
             } catch (e: Exception) {
                 println("Failed to fetch history for $actionNumber: ${e.message}")
             }
@@ -652,9 +656,15 @@ class AppViewModel(
         return activities.filter { activity ->
             val normalizedId = Utils.normalizeId(activity.actionNumber)
             val isDashboardIdMatch = normalizedDashboardQuery.isNotEmpty() && normalizedId.contains(normalizedDashboardQuery)
+            
+            val staffNames = activity.getAssignedToNames(staffList)
+            val matchesStaffSearch = staffNames.any { it.contains(rawQueryFromDashboard, ignoreCase = true) }
+            val matchesAssignedBySearch = activity.assignedByName.contains(rawQueryFromDashboard, ignoreCase = true) ||
+                                          staffList.find { it.id == activity.assignedById }?.fullName?.contains(rawQueryFromDashboard, ignoreCase = true) == true
+
             val matchesDashboardSearch = rawQueryFromDashboard.isEmpty() || 
                               activity.description.contains(rawQueryFromDashboard, ignoreCase = true) || 
-                              isDashboardIdMatch
+                              isDashboardIdMatch || matchesStaffSearch || matchesAssignedBySearch
 
             val normalizedFilterId = Utils.normalizeId(filterActionId)
             val matchesFilterActionId = filterActionId.isEmpty() || 
@@ -674,14 +684,18 @@ class AppViewModel(
                 else -> statusName.equals(selectedStatus, ignoreCase = true)
             }
 
-            val matchesStaff = selectedStaffList.isEmpty() || activity.getAssignedToNames(staffList).any { staffName ->
-                selectedStaffList.any { selected -> staffName.equals(selected, ignoreCase = true) }
+            val matchesStaff = selectedStaffList.isEmpty() || activity.assignedTo.any { staffId ->
+                selectedStaffList.any { selected -> 
+                    staffId.equals(resolveStaffId(selected), ignoreCase = true) ||
+                    staffList.find { it.id == staffId }?.fullName.equals(selected, ignoreCase = true)
+                }
             }
             
             val matchesAssignedBy = selectedAssignedByList.isEmpty() || selectedAssignedByList.any { selected ->
+                val selectedId = resolveStaffId(selected)
+                activity.assignedById.equals(selectedId, ignoreCase = true) ||
                 activity.assignedByName.equals(selected, ignoreCase = true) ||
-                staffList.find { it.id == activity.assignedById }?.fullName.equals(selected, ignoreCase = true) ||
-                staffList.find { it.id == activity.assignedById }?.name.equals(selected, ignoreCase = true)
+                staffList.find { it.id == activity.assignedById }?.fullName.equals(selected, ignoreCase = true)
             }
 
             val matchesChannel = if (selectedChannel == "All") true 
@@ -702,11 +716,12 @@ class AppViewModel(
                 activityTime in selectedStartDate!!..end
             } else true
 
-            val matchesMyActions = !showMyActionsOnly || (currentUser != null && 
-                activity.isAssignedTo(currentUser!!.staffId, currentUser?.fullName)
+            val currentUserId = currentUser?.staffId?.let { resolveStaffId(it) } ?: ""
+            val matchesMyActions = !showMyActionsOnly || (currentUserId.isNotEmpty() && 
+                activity.assignedTo.any { it.equals(currentUserId, ignoreCase = true) }
             )
-            val matchesAssignedByMe = !showAssignedByMeOnly || (currentUser != null && 
-                (activity.assignedById == currentUser?.staffId || activity.assignedByName.equals(currentUser?.fullName, ignoreCase = true))
+            val matchesAssignedByMe = !showAssignedByMeOnly || (currentUserId.isNotEmpty() && 
+                activity.assignedById.equals(currentUserId, ignoreCase = true)
             )
 
             matchesDashboardSearch && matchesFilterActionId && matchesCompletionRate &&

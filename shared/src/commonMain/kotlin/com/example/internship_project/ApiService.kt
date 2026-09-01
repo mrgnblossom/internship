@@ -140,14 +140,20 @@ class ApiService {
         return try {
             when (val element = json.parseToJsonElement(bodyString)) {
                 is JsonObject -> {
-                    if (element.containsKey("staff")) {
-                        json.decodeFromJsonElement<List<Staff>>(element["staff"]!!)
+                    val staffElement = element["staff"] ?: element["employees"] ?: element["users"]
+                    if (staffElement != null) {
+                        if (staffElement is JsonArray) {
+                            staffElement.map { json.decodeFromJsonElement(StaffSerializer, it) }
+                        } else {
+                            listOf(json.decodeFromJsonElement(StaffSerializer, staffElement))
+                        }
                     } else {
-                        emptyList()
+                        // If it's a single staff object or a different root
+                        listOf(json.decodeFromJsonElement(StaffSerializer, element))
                     }
                 }
                 is JsonArray -> {
-                    json.decodeFromJsonElement<List<Staff>>(element)
+                    element.map { json.decodeFromJsonElement(StaffSerializer, it) }
                 }
                 else -> emptyList()
             }

@@ -165,7 +165,15 @@ fun App() {
                             },
                             navigationIcon = {
                                 if (viewModel.currentScreen == Screen.ActivityForm || viewModel.currentScreen == Screen.Attachments || viewModel.currentScreen == Screen.ActionHistory || viewModel.currentScreen == Screen.ActivityDetails) {
-                                    IconButton(onClick = { viewModel.currentScreen = Screen.Dashboard }) {
+                                    IconButton(onClick = { 
+                                        if (viewModel.selectedDetailId != null && viewModel.currentScreen != Screen.ActivityDetails) {
+                                            viewModel.currentScreen = Screen.ActivityDetails
+                                        } else {
+                                            viewModel.selectedDetailId = null
+                                            viewModel.currentScreen = Screen.Dashboard 
+                                        }
+                                        viewModel.editingActivity = null
+                                    }) {
                                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back))
                                     }
                                 } else {
@@ -234,7 +242,6 @@ fun App() {
                                         onSubCategory2Change = { viewModel.selectedSubCategory2Filter = it },
                                         selectedStartDate = viewModel.selectedStartDate,
                                         selectedEndDate = viewModel.selectedEndDate,
-                                        onOpenDatePicker = { showDateFilterDialog = true },
                                         filterActionId = viewModel.filterActionId,
                                         onActionIdChange = { viewModel.filterActionId = it },
                                         filterCompletionRate = viewModel.filterCompletionRate,
@@ -285,18 +292,14 @@ fun App() {
                                                         ) { _, activity ->
                                                             ActivityItem(
                                                                 activity = activity,
-                                                                users = viewModel.userCredentials,
                                                                 staffList = viewModel.staffList,
                                                                 statusList = viewModel.statusList,
                                                                 channelList = viewModel.channelList,
                                                                 subChannelList = viewModel.subChannelList,
                                                                 categoryList = viewModel.categoryList,
                                                                 subCategoryList = viewModel.subCategoryList,
-                                                                subCategory2List = viewModel.subCategory2List,
-                                                                roleList = viewModel.roleList,
-                                                                isExpanded = viewModel.expandedActionId == activity.actionNumber,
                                                                 currentUser = viewModel.currentUser,
-                                                                history = viewModel.historyCache[activity.actionNumber],
+                                                                isExpanded = viewModel.expandedActionId == activity.actionNumber,
                                                                 onToggleExpansion = { viewModel.toggleExpansion(activity.actionNumber) },
                                                                 onDoubleTap = { act ->
                                                                     viewModel.selectedDetailId = act.actionNumber
@@ -308,15 +311,7 @@ fun App() {
                                                                     viewModel.currentScreen = Screen.ActivityForm
                                                                 },
                                                                 onDelete = { act: Activity -> viewModel.deleteActivity(act.actionNumber) },
-                                                                onViewHistory = { id -> viewModel.viewHistory(id) },
-                                                                onAddAttachment = { id: String ->
-                                                                    viewModel.pickAndAddAttachment(id)
-                                                                },
-                                                                onDeleteAttachment = { id: String -> viewModel.deleteAttachment(id) },
-                                                                onOpenAttachment = { att -> viewModel.openAttachment(att) },
-                                                                onUpdateStaffProgress = { staff, progress ->
-                                                                    viewModel.updateStaffProgress(activity.actionNumber, staff, progress)
-                                                                }
+                                                                onViewHistory = { id -> viewModel.viewHistory(id) }
                                                             )
                                                         }
                                                     }
@@ -522,13 +517,9 @@ fun App() {
                                 subCategoryList = viewModel.subCategoryList,
                                 subCategory2List = viewModel.subCategory2List,
                                 currentUser = viewModel.currentUser,
-                                onBack = { 
-                                    viewModel.selectedDetailId = null
-                                    viewModel.currentScreen = Screen.Dashboard 
-                                },
-                                onUpdateStaffProgress = { staffId, progress ->
+                                onUpdateStaffProgress = { staffId, progress, response ->
                                     activity?.let {
-                                        viewModel.updateStaffProgress(it.actionNumber, staffId, progress)
+                                        viewModel.updateStaffProgress(it.actionNumber, staffId, progress, response)
                                     }
                                 },
                                 onAddAttachment = {
@@ -538,6 +529,9 @@ fun App() {
                                 onEdit = { act ->
                                     viewModel.editingActivity = act
                                     viewModel.currentScreen = Screen.ActivityForm
+                                },
+                                onViewHistory = { id ->
+                                    viewModel.viewHistory(id)
                                 }
                             )
                         }
@@ -551,6 +545,7 @@ fun App() {
                                 categoryList = viewModel.categoryList,
                                 subCategoryList = viewModel.subCategoryList,
                                 subCategory2List = viewModel.subCategory2List,
+                                currentUser = viewModel.currentUser,
                                 onBack = { 
                                     if (viewModel.selectedDetailId != null) {
                                         viewModel.currentScreen = Screen.ActivityDetails
@@ -573,8 +568,8 @@ fun App() {
                                 activities = viewModel.activities,
                                 historyCache = viewModel.historyCache,
                                 staffList = viewModel.staffList,
-                                selectedActionId = viewModel.selectedHistoryActionId,
-                                onBack = { viewModel.currentScreen = Screen.Dashboard }
+                                currentUser = viewModel.currentUser,
+                                selectedActionId = viewModel.selectedHistoryActionId
                             )
                         }
                         Screen.FileViewer -> {

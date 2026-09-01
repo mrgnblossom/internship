@@ -150,6 +150,24 @@ data class Staff(
     val fullName: String get() = "$name $surname".trim()
 }
 
+/**
+ * Normalizes Staff objects to support both id and staff_id.
+ */
+object StaffSerializer : JsonTransformingSerializer<Staff>(Staff.serializer()) {
+    override fun transformDeserialize(element: JsonElement): JsonElement {
+        if (element !is JsonObject) return element
+        val map = element.toMutableMap()
+        if (!map.containsKey("id") || map["id"] is JsonNull) {
+            if (map.containsKey("staff_id")) {
+                map["id"] = map["staff_id"]!!
+            } else if (map.containsKey("staffId")) {
+                map["id"] = map["staffId"]!!
+            }
+        }
+        return JsonObject(map)
+    }
+}
+
 @Serializable
 data class Activity(
     val id: String = "",
@@ -177,8 +195,6 @@ data class Activity(
     val actionStatus: Int = 1,
     @SerialName("target_date")
     val targetDate: String = "",
-    @SerialName("action_response")
-    val actionResponse: String = "",
     
     @SerialName("assigned_to")
     val assignedTo: List<String> = emptyList(),
@@ -301,5 +317,6 @@ data class ActionHistory(
     @SerialName("updated_at") val updatedAt: String = "",
     @SerialName("updated_by") val updatedBy: String = "",
     @Serializable(with = FlexibleIntSerializer::class)
-    @SerialName("completion_rate") val completionRate: Int = 0
+    @SerialName("completion_rate") val completionRate: Int = 0,
+    @SerialName("action_response") val actionResponse: String = ""
 )
