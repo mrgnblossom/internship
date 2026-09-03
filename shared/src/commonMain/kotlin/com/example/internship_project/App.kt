@@ -1,7 +1,6 @@
 package com.example.internship_project
 
 import androidx.compose.animation.*
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -346,8 +346,8 @@ fun App() {
                                             .onPointerEvent(PointerEventType.Exit) { isSidebarVisible = false },
                                         color = Color.White,
                                         shadowElevation = 8.dp,
-                                        tonalElevation = 4.dp,
-                                        shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
+                                        tonalElevation = 2.dp,
+                                        shape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
                                     ) {
                                         Row(modifier = Modifier.fillMaxSize()) {
                                             Box(modifier = Modifier.fillMaxHeight().width(5.dp).background(Color(0xFF5F7D95)))
@@ -359,13 +359,12 @@ fun App() {
                                                 Spacer(Modifier.height(48.dp))
 
                                                 Surface(
-                                                    modifier = Modifier.size(110.dp),
+                                                    modifier = Modifier.size(100.dp),
                                                     shape = CircleShape,
-                                                    color = Color(0xFF5F7D95).copy(alpha = 0.8f),
-                                                    border = BorderStroke(1.dp, Color.Black)
+                                                    color = Color(0xFF5F7D95).copy(alpha = 0.1f)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
-                                                        Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(64.dp))
+                                                        Icon(Icons.Default.Person, null, tint = Color(0xFF5F7D95), modifier = Modifier.size(56.dp))
                                                     }
                                                 }
 
@@ -374,7 +373,7 @@ fun App() {
                                                 Text(
                                                     viewModel.currentUser?.fullName ?: "Employee Name",
                                                     style = MaterialTheme.typography.titleLarge,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.ExtraBold,
                                                     color = Color(0xFF2C3E50),
                                                     textAlign = TextAlign.Center
                                                 )
@@ -382,18 +381,19 @@ fun App() {
                                                     viewModel.currentUser?.let { viewModel.getRoleName(it.roleId) } ?: "Employee Position",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = Color.Gray,
-                                                    textAlign = TextAlign.Center
+                                                    textAlign = TextAlign.Center,
+                                                    fontWeight = FontWeight.Medium
                                                 )
 
                                                 Spacer(Modifier.height(56.dp))
 
-                                                val pillButtonModifier = Modifier.fillMaxWidth(0.95f).height(46.dp)
-                                                val pillShape = CircleShape
-                                                val pillColors = ButtonDefaults.buttonColors(
+                                                val sidebarPillShape = RoundedCornerShape(24.dp)
+                                                val sidebarButtonColors = ButtonDefaults.buttonColors(
                                                     containerColor = Color(0xFF5F7D95),
                                                     contentColor = Color.White
                                                 )
-                                                val pillBorder = BorderStroke(1.dp, Color.Black)
+                                                val sidebarButtonElevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+                                                val sidebarButtonModifier = Modifier.fillMaxWidth().height(48.dp)
 
                                                 Button(
                                                     onClick = { 
@@ -402,17 +402,17 @@ fun App() {
                                                         viewModel.currentScreen = Screen.ActivityForm
                                                         isSidebarVisible = false 
                                                     },
-                                                    modifier = pillButtonModifier,
-                                                    colors = pillColors,
-                                                    shape = pillShape,
-                                                    border = pillBorder
+                                                    modifier = sidebarButtonModifier,
+                                                    colors = sidebarButtonColors,
+                                                    shape = sidebarPillShape,
+                                                    elevation = sidebarButtonElevation
                                                 ) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), 
                                                         horizontalArrangement = Arrangement.SpaceBetween, 
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Text("Add Action", style = MaterialTheme.typography.bodyMedium)
+                                                        Text("Add Action", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold)
                                                         Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
                                                     }
                                                 }
@@ -425,17 +425,17 @@ fun App() {
                                                         viewModel.currentScreen = Screen.Filter
                                                         isSidebarVisible = false 
                                                     },
-                                                    modifier = pillButtonModifier,
-                                                    colors = pillColors,
-                                                    shape = pillShape,
-                                                    border = pillBorder
+                                                    modifier = sidebarButtonModifier,
+                                                    colors = sidebarButtonColors,
+                                                    shape = sidebarPillShape,
+                                                    elevation = sidebarButtonElevation
                                                 ) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), 
                                                         horizontalArrangement = Arrangement.SpaceBetween, 
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Text("Advanced Filter", style = MaterialTheme.typography.bodyMedium)
+                                                        Text("Advanced Filter", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold)
                                                         Icon(Icons.Default.Search, null, modifier = Modifier.size(18.dp))
                                                     }
                                                 }
@@ -448,17 +448,17 @@ fun App() {
                                                         viewModel.currentScreen = Screen.Attachments
                                                         isSidebarVisible = false 
                                                     },
-                                                    modifier = pillButtonModifier,
-                                                    colors = pillColors,
-                                                    shape = pillShape,
-                                                    border = pillBorder
+                                                    modifier = sidebarButtonModifier,
+                                                    colors = sidebarButtonColors,
+                                                    shape = sidebarPillShape,
+                                                    elevation = sidebarButtonElevation
                                                 ) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), 
                                                         horizontalArrangement = Arrangement.SpaceBetween, 
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Text("File Repository", style = MaterialTheme.typography.bodyMedium)
+                                                        Text("File Repository", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold)
                                                         Icon(Icons.Default.Info, null, modifier = Modifier.size(18.dp))
                                                     }
                                                 }
@@ -470,17 +470,17 @@ fun App() {
                                                         viewModel.viewGlobalHistory()
                                                         isSidebarVisible = false 
                                                     },
-                                                    modifier = pillButtonModifier,
-                                                    colors = pillColors,
-                                                    shape = pillShape,
-                                                    border = pillBorder
+                                                    modifier = sidebarButtonModifier,
+                                                    colors = sidebarButtonColors,
+                                                    shape = sidebarPillShape,
+                                                    elevation = sidebarButtonElevation
                                                 ) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), 
                                                         horizontalArrangement = Arrangement.SpaceBetween, 
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Text("Action History", style = MaterialTheme.typography.bodyMedium)
+                                                        Text("Action History", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold)
                                                         Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
                                                     }
                                                 }
@@ -489,14 +489,15 @@ fun App() {
 
                                                 Row(
                                                     modifier = Modifier
+                                                        .clip(CircleShape)
                                                         .clickable { viewModel.logout(); isSidebarVisible = false }
-                                                        .padding(vertical = 12.dp),
+                                                        .padding(horizontal = 16.dp, vertical = 8.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.Center
                                                 ) {
-                                                    Icon(Icons.AutoMirrored.Filled.ExitToApp, null, tint = Color(0xFF2C3E50), modifier = Modifier.size(22.dp))
+                                                    Icon(Icons.AutoMirrored.Filled.ExitToApp, null, tint = Color(0xFF2C3E50), modifier = Modifier.size(20.dp))
                                                     Spacer(Modifier.width(10.dp))
-                                                    Text("Log out", style = MaterialTheme.typography.bodyLarge, color = Color(0xFF2C3E50))
+                                                    Text("Log out", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF2C3E50), fontWeight = FontWeight.Bold)
                                                 }
                                                 Spacer(Modifier.height(8.dp))
                                             }
@@ -507,6 +508,11 @@ fun App() {
                         }
                         Screen.ActivityDetails -> {
                             val activity = viewModel.activities.find { it.actionNumber == viewModel.selectedDetailId }
+                            
+                            LaunchedEffect(viewModel.selectedDetailId) {
+                                viewModel.selectedDetailId?.let { viewModel.fetchActivityHistory(it) }
+                            }
+                            
                             ActivityDetailScreen(
                                 activity = activity,
                                 staffList = viewModel.staffList,

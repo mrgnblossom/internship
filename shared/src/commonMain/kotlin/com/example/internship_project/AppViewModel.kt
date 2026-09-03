@@ -146,13 +146,22 @@ class AppViewModel(
         return byName?.id ?: trimmed
     }
 
-    private fun syncActivityProgress(activity: Activity): Activity {
+    private fun syncActivityProgress(activity: Activity, forceCalculate: Boolean = true): Activity {
         val normalizedAssignees = activity.assignedTo
             .map { resolveStaffId(it) }
             .filter { it.isNotBlank() }
             .distinct()
             
         val currentProgress = activity.staffProgress.mapKeys { resolveStaffId(it.key) }.toMutableMap()
+
+        // If not forcing calculation and no one has made a personal progress update yet,
+        // preserve the original mock data (completion rate and status).
+        if (!forceCalculate && currentProgress.values.all { it == 0 }) {
+            return activity.copy(
+                assignedTo = normalizedAssignees,
+                staffProgress = currentProgress
+            )
+        }
         
         // Ensure all assignees are in the progress map
         normalizedAssignees.forEach { staffId ->
@@ -198,99 +207,102 @@ class AppViewModel(
     }
 
     fun refresh() {
-        scope.launch {
-            isLoading = true
-            try {
-                val fetchedPriorityValues = apiService.getPriorityValues()
-                val fetchedActivities = apiService.getActivities()
-                val fetchedAttachments = apiService.getAttachments()
-                val fetchedStaff = apiService.getStaff()
-                val fetchedStatus = apiService.getStatusList()
-                val fetchedChannels = apiService.getChannelsFull()
-                val fetchedSubChannels = apiService.getSubChannels()
-                val fetchedCategories = apiService.getCategories()
-                val fetchedSubCategories = apiService.getSubCategories()
-                val fetchedSubCategories2 = apiService.getSubCategories2()
-                val fetchedRoles = apiService.getRoles()
-                val fetchedStaffRoles = apiService.getStaffRoles()
-                val fetchedPriorities = apiService.getPriorities()
-                val fetchedAssignedBy = apiService.getAssignedBy()
-                val fetchedHistory = apiService.getActionHistory(null)
+        scope.launch { refreshInternal() }
+    }
 
-                // Apply metadata BEFORE processing activities to ensure resolveStaffId works
-                priorityDefinitions = fetchedPriorityValues
-                staffList = fetchedStaff
-                statusList = fetchedStatus
-                channelList = fetchedChannels
-                subChannelList = fetchedSubChannels
-                categoryList = fetchedCategories
-                subCategoryList = fetchedSubCategories
-                subCategory2List = fetchedSubCategories2
-                roleList = fetchedRoles
-                staffRoleList = fetchedStaffRoles
+    private suspend fun refreshInternal() {
+        isLoading = true
+        try {
+            val fetchedPriorityValues = apiService.getPriorityValues()
+            val fetchedActivities = apiService.getActivities()
+            val fetchedAttachments = apiService.getAttachments()
+            val fetchedStaff = apiService.getStaff()
+            val fetchedStatus = apiService.getStatusList()
+            val fetchedChannels = apiService.getChannelsFull()
+            val fetchedSubChannels = apiService.getSubChannels()
+            val fetchedCategories = apiService.getCategories()
+            val fetchedSubCategories = apiService.getSubCategories()
+            val fetchedSubCategories2 = apiService.getSubCategories2()
+            val fetchedRoles = apiService.getRoles()
+            val fetchedStaffRoles = apiService.getStaffRoles()
+            val fetchedPriorities = apiService.getPriorities()
+            val fetchedAssignedBy = apiService.getAssignedBy()
+            val fetchedHistory = apiService.getActionHistory(null)
 
-                activities = fetchedActivities.map { activity ->
-                    val matchingPriority = fetchedPriorities.find {
-                        it.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
-                    }?.priority ?: activity.priority
+            // Apply metadata BEFORE processing activities to ensure resolveStaffId works
+            priorityDefinitions = fetchedPriorityValues
+            staffList = fetchedStaff
+            statusList = fetchedStatus
+            channelList = fetchedChannels
+            subChannelList = fetchedSubChannels
+            categoryList = fetchedCategories
+            subCategoryList = fetchedSubCategories
+            subCategory2List = fetchedSubCategories2
+            roleList = fetchedRoles
+            staffRoleList = fetchedStaffRoles
 
-                    val targetId = activity.actionNumber.replace("ACT-", "").trim()
-                    
-                    val matchingAssignedBy = fetchedAssignedBy.filter { record ->
-                        val recordActionId = record.actionNumber.trim()
-                        recordActionId.equals(targetId, ignoreCase = true) || 
-                        recordActionId.equals(activity.actionNumber.trim(), ignoreCase = true) ||
-                        recordActionId.replace("ACT-", "").equals(targetId, ignoreCase = true)
-                    }
-                    val firstMatch = matchingAssignedBy.firstOrNull()
+            activities = fetchedActivities.map { activity ->
+                val matchingPriority = fetchedPriorities.find {
+                    it.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
+                }?.priority ?: activity.priority
 
-                    // Fallback to AssignedBy only if the activity's assignedTo list is empty
-                    val resolvedAssignedTo = if (activity.assignedTo.isEmpty()) {
-                        matchingAssignedBy.flatMap { it.assignedTo }
-                    } else {
-                        activity.assignedTo
-                    }
-                    
-                    val activityHistory = fetchedHistory.filter { record ->
-                        val recordActionId = record.actionId.trim()
-                        recordActionId.equals(targetId, ignoreCase = true) || 
-                        recordActionId.equals(activity.actionNumber.trim(), ignoreCase = true) ||
-                        recordActionId.replace("ACT-", "").equals(targetId, ignoreCase = true)
-                    }.sortedWith(compareBy<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenBy { it.id })
-                    
-                    val latestHistory = activityHistory.lastOrNull()
-                    val resolvedLastUpdatedBy = latestHistory?.createdBy ?: activity.assignedById
+                val targetId = activity.actionNumber.replace("ACT-", "").trim()
+                
+                val matchingAssignedBy = fetchedAssignedBy.filter { record ->
+                    val recordActionId = record.actionNumber.trim()
+                    recordActionId.equals(targetId, ignoreCase = true) || 
+                    recordActionId.equals(activity.actionNumber.trim(), ignoreCase = true) ||
+                    recordActionId.replace("ACT-", "").equals(targetId, ignoreCase = true)
+                }
+                val firstMatch = matchingAssignedBy.firstOrNull()
 
-                    val resolvedAssignedById = resolveStaffId(firstMatch?.assignedById ?: activity.assignedById)
-                    val resolvedAssignedByName = firstMatch?.assignedByName ?: activity.assignedByName
+                // Fallback to AssignedBy only if the activity's assignedTo list is empty
+                val resolvedAssignedTo = if (activity.assignedTo.isEmpty()) {
+                    matchingAssignedBy.flatMap { it.assignedTo }
+                } else {
+                    activity.assignedTo
+                }
+                
+                val activityHistory = fetchedHistory.filter { record ->
+                    val recordActionId = record.actionId.trim()
+                    recordActionId.equals(targetId, ignoreCase = true) || 
+                    recordActionId.equals(activity.actionNumber.trim(), ignoreCase = true) ||
+                    recordActionId.replace("ACT-", "").equals(targetId, ignoreCase = true)
+                }.sortedWith(compareBy<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenBy { it.id })
+                
+                val latestHistory = activityHistory.lastOrNull()
+                val resolvedLastUpdatedBy = latestHistory?.createdBy ?: activity.assignedById
 
-                    val nestedAttachments = activity.attachments
-                    val standaloneMatch = fetchedAttachments.filter { attachment ->
-                        attachment.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
-                    }
+                val resolvedAssignedById = resolveStaffId(firstMatch?.assignedById ?: activity.assignedById)
+                val resolvedAssignedByName = firstMatch?.assignedByName ?: activity.assignedByName
 
-                    val allAttachments = (nestedAttachments + standaloneMatch + sessionAttachments)
-                        .filter { it.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true) }
-                        .distinctBy { it.attachmentId }
-                        .filter { it.attachmentId.isNotBlank() }
-
-                    // Apply unified sync logic (trusting activity.staffProgress)
-                    syncActivityProgress(activity.copy(
-                        assignedTo = resolvedAssignedTo,
-                        attachments = allAttachments,
-                        priority = matchingPriority,
-                        lastUpdatedBy = resolvedLastUpdatedBy,
-                        assignedById = resolvedAssignedById,
-                        assignedByName = resolvedAssignedByName
-                    ))
+                val nestedAttachments = activity.attachments
+                val standaloneMatch = fetchedAttachments.filter { attachment ->
+                    attachment.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
                 }
 
-                errorMessage = null
-            } catch (e: Exception) {
-                errorMessage = e.message ?: "Failed to fetch data"
-            } finally {
-                isLoading = false
+                val allAttachments = (nestedAttachments + standaloneMatch + sessionAttachments)
+                    .filter { it.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true) }
+                    .distinctBy { it.attachmentId }
+                    .filter { it.attachmentId.isNotBlank() }
+
+                // Apply unified sync logic (trusting activity.staffProgress)
+                // Initially, we don't force calculation so mock data is preserved
+                syncActivityProgress(activity.copy(
+                    assignedTo = resolvedAssignedTo,
+                    attachments = allAttachments,
+                    priority = matchingPriority,
+                    lastUpdatedBy = resolvedLastUpdatedBy,
+                    assignedById = resolvedAssignedById,
+                    assignedByName = resolvedAssignedByName
+                ), forceCalculate = false)
             }
+
+            errorMessage = null
+        } catch (e: Exception) {
+            errorMessage = e.message ?: "Failed to fetch data"
+        } finally {
+            isLoading = false
         }
     }
 
@@ -327,14 +339,23 @@ class AppViewModel(
                         }
                         .maxOrNull() ?: 1000
                     val nextId = "ACT-${nextNum + 1}"
-                    val newActivity = finalActivity.copy(id = nextId, actionNumber = nextId)
+                    
+                    val creatorId = currentUser?.staffId ?: "Anonymous"
+                    val creatorName = currentUser?.fullName ?: "Anonymous"
+                    
+                    val newActivity = finalActivity.copy(
+                        id = nextId, 
+                        actionNumber = nextId,
+                        assignedById = creatorId,
+                        assignedByName = creatorName
+                    )
                     apiService.addActivity(newActivity)
                     
                     val assignedBy = AssignedBy(
                         id = nextId,
                         actionNumber = nextId,
-                        assignedById = currentUser?.staffId ?: "Anonymous",
-                        assignedByName = currentUser?.fullName ?: "Anonymous",
+                        assignedById = creatorId,
+                        assignedByName = creatorName,
                         assignedTo = finalActivity.assignedTo
                     )
                     apiService.addAssignedBy(assignedBy)
@@ -385,9 +406,17 @@ class AppViewModel(
                 )
                 apiService.addHistoryRecord(historyRecord)
                 
+                // Update local state immediately for instant feedback
+                val currentActivity = if (editingActivity == null) finalActivity.copy(id = actionId, actionNumber = actionId) else finalActivity
+                activities = if (editingActivity == null) activities + currentActivity else activities.map { if (it.actionNumber == actionId) currentActivity else it }
+                
+                val currentHistory = historyCache[actionId] ?: emptyList()
+                historyCache = historyCache + (actionId to (listOf(historyRecord) + currentHistory).distinctBy { it.id }.sortedWith(compareByDescending<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenByDescending { it.id }))
+
                 expandedActionId = actionId
                 lastEditedActionId = actionId
-                refresh()
+                refreshInternal()
+                fetchActivityHistoryInternal(actionId)
                 
                 if (selectedDetailId != null) {
                     selectedDetailId = actionId
@@ -431,10 +460,12 @@ class AppViewModel(
                 }
                 
                 apiService.updateActivity(updatedActivity)
+                
+                // Update local state immediately for instant UI feedback
+                activities = activities.map { if (it.actionNumber == actionNumber) updatedActivity else it }
 
                 // Record this update in history
                 val now = getPlatform().currentDateTime
-                val overallProgressInt = updatedActivity.completionRate.replace("%", "").toIntOrNull() ?: 0
                 
                 val historyRecord = ActionHistory(
                     id = (10000..99999).random().toLong(),
@@ -443,15 +474,22 @@ class AppViewModel(
                     createdBy = currentUser?.staffId ?: "Anonymous",
                     updatedAt = now,
                     updatedBy = currentUser?.staffId ?: "Anonymous",
-                    completionRate = if (targetId == "AGGREGATED") progress else overallProgressInt,
+                    completionRate = progress,
                     actionResponse = if (targetId == "AGGREGATED") "Overall Progress Updated: $response" else response.ifBlank { "Progress Updated" }
                 )
                 apiService.addHistoryRecord(historyRecord)
 
-                refresh()
+                // Update local history cache immediately for instant UI feedback
+                val currentHistory = historyCache[actionNumber] ?: emptyList()
+                historyCache = historyCache + (actionNumber to (listOf(historyRecord) + currentHistory)
+                    .distinctBy { it.id }
+                    .sortedWith(compareByDescending<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenByDescending { it.id }))
+
+                refreshInternal()
+                fetchActivityHistoryInternal(actionNumber)
             } catch (e: Exception) {
                 println("Error updating progress: ${e.message}")
-                refresh()
+                refreshInternal()
             }
         }
     }
@@ -609,14 +647,14 @@ class AppViewModel(
         expandedActionId = if (expanding) actionNumber else null
         
         if (expanding) {
-            fetchHistory(actionNumber)
+            fetchActivityHistory(actionNumber)
         }
     }
     
     fun viewHistory(actionNumber: String) {
         selectedHistoryActionId = actionNumber
         currentScreen = Screen.ActionHistory
-        fetchHistory(actionNumber)
+        fetchActivityHistory(actionNumber)
     }
 
     fun viewGlobalHistory() {
@@ -630,22 +668,24 @@ class AppViewModel(
         }
     }
 
-    private fun fetchHistory(actionNumber: String) {
-        scope.launch {
-            try {
-                val history = apiService.getActionHistory(actionNumber)
-                val targetId = actionNumber.replace("ACT-", "").trim()
-                val filtered = history.filter { record ->
-                    val recordActionId = record.actionId.trim()
-                    recordActionId.equals(targetId, ignoreCase = true) || 
-                    recordActionId.equals(actionNumber.trim(), ignoreCase = true) ||
-                    recordActionId.replace("ACT-", "").equals(targetId, ignoreCase = true)
-                }.distinctBy { it.id }
-                
-                historyCache = historyCache + (actionNumber to filtered.sortedWith(compareByDescending<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenByDescending { it.id }))
-            } catch (e: Exception) {
-                println("Failed to fetch history for $actionNumber: ${e.message}")
-            }
+    fun fetchActivityHistory(actionNumber: String) {
+        scope.launch { fetchActivityHistoryInternal(actionNumber) }
+    }
+
+    private suspend fun fetchActivityHistoryInternal(actionNumber: String) {
+        try {
+            val history = apiService.getActionHistory(actionNumber)
+            val targetId = actionNumber.replace("ACT-", "").trim()
+            val filtered = history.filter { record ->
+                val recordActionId = record.actionId.trim()
+                recordActionId.equals(targetId, ignoreCase = true) || 
+                recordActionId.equals(actionNumber.trim(), ignoreCase = true) ||
+                recordActionId.replace("ACT-", "").equals(targetId, ignoreCase = true)
+            }.distinctBy { it.id }
+            
+            historyCache = historyCache + (actionNumber to filtered.sortedWith(compareByDescending<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenByDescending { it.id }))
+        } catch (e: Exception) {
+            println("Failed to fetch history for $actionNumber: ${e.message}")
         }
     }
 
