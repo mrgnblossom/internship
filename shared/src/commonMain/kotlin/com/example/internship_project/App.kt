@@ -101,7 +101,7 @@ fun App() {
                 onSubCategory2Change = { viewModel.selectedSubCategory2Filter = it },
                 priorityOptions = listOf("All", "High", "Medium", "Low"),
                 statusOptions = listOf("All", "Overdue", "Due Today", "Urgent") + viewModel.statusList.map { it.name },
-                staffOptions = listOf("All") + viewModel.staffList.map { it.fullName },
+                staffOptions = listOf("All") + (if (viewModel.currentUser != null) listOf("Me") else emptyList()) + viewModel.staffList.map { it.fullName },
                 channelOptions = listOf("All") + viewModel.channelList.map { it.name },
                 categoryOptions = listOf("All") + viewModel.categoryList.map { it.name },
                 subChannelOptions = listOf("All") + viewModel.subChannelList.asSequence()
@@ -140,7 +140,9 @@ fun App() {
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
-                    if (viewModel.currentScreen != Screen.FileViewer) {
+                    if (viewModel.currentScreen != Screen.FileViewer && 
+                        viewModel.currentScreen != Screen.ActivityDetails &&
+                        viewModel.currentScreen != Screen.ActivityForm) {
                         TopAppBar(
                             title = { 
                                 Column {
@@ -490,14 +492,27 @@ fun App() {
                                                 Row(
                                                     modifier = Modifier
                                                         .clip(CircleShape)
-                                                        .clickable { viewModel.logout(); isSidebarVisible = false }
+                                                        .clickable { 
+                                                            if (viewModel.currentUser != null) viewModel.logout() else viewModel.currentScreen = Screen.Login
+                                                            isSidebarVisible = false 
+                                                        }
                                                         .padding(horizontal = 16.dp, vertical = 8.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.Center
                                                 ) {
-                                                    Icon(Icons.AutoMirrored.Filled.ExitToApp, null, tint = Color(0xFF2C3E50), modifier = Modifier.size(20.dp))
+                                                    Icon(
+                                                        if (viewModel.currentUser != null) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.AccountCircle, 
+                                                        null, 
+                                                        tint = Color(0xFF2C3E50), 
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
                                                     Spacer(Modifier.width(10.dp))
-                                                    Text("Log out", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF2C3E50), fontWeight = FontWeight.Bold)
+                                                    Text(
+                                                        if (viewModel.currentUser != null) "Log out" else "Log in", 
+                                                        style = MaterialTheme.typography.bodyMedium, 
+                                                        color = Color(0xFF2C3E50), 
+                                                        fontWeight = FontWeight.Bold
+                                                    )
                                                 }
                                                 Spacer(Modifier.height(8.dp))
                                             }
@@ -522,7 +537,9 @@ fun App() {
                                 categoryList = viewModel.categoryList,
                                 subCategoryList = viewModel.subCategoryList,
                                 subCategory2List = viewModel.subCategory2List,
+                                roleList = viewModel.roleList,
                                 currentUser = viewModel.currentUser,
+                                onBack = { viewModel.currentScreen = Screen.Dashboard },
                                 onUpdateStaffProgress = { staffId, progress, response ->
                                     activity?.let {
                                         viewModel.updateStaffProgress(it.actionNumber, staffId, progress, response)

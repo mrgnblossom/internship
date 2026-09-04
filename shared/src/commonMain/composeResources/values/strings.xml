@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Bank Actions Dashboard</string>
+    <string name="app_name">Action Tracking System</string>
     <string name="new_action_plan">New Action Plan</string>
     <string name="modify_action_profile">Modify Action Profile</string>
     <string name="user_info_format">%1$s • %2$s</string>

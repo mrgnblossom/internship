@@ -138,6 +138,12 @@ class AppViewModel(
     private fun resolveStaffId(idOrName: String): String {
         val trimmed = idOrName.trim()
         if (trimmed.isEmpty()) return ""
+        
+        // Handle "Me" for logged-in users
+        if (trimmed.equals("Me", ignoreCase = true) && currentUser != null) {
+            return currentUser?.staffId ?: ""
+        }
+        
         // Try to find by ID first
         val byId = staffList.find { it.id.trim().equals(trimmed, ignoreCase = true) }
         if (byId != null) return byId.id
@@ -330,6 +336,8 @@ class AppViewModel(
 
                 val completionInt = finalActivity.completionRate.replace("%", "").toIntOrNull() ?: 0
                 
+                println("Saving Activity: ${activityData.actionNumber} (ID: ${activityData.id})")
+                var updatedActivityToUse: Activity? = null
                 val actionId = if (editingActivity == null) {
                     val nextNum = activities
                         .mapNotNull {
@@ -371,6 +379,7 @@ class AppViewModel(
                 } else {
                     val activityId = editingActivity?.id?.ifBlank { finalActivity.actionNumber } ?: finalActivity.actionNumber
                     val updatedActivity = finalActivity.copy(id = activityId)
+                    updatedActivityToUse = updatedActivity
                     apiService.updateActivity(updatedActivity)
                     
                     val assignedBy = AssignedBy(
@@ -394,20 +403,36 @@ class AppViewModel(
                 
                 // Record this change in history
                 val now = getPlatform().currentDateTime
+                val numericActionId = actionId.replace("ACT-", "").trim()
+                
+                val updateContext = if (editingActivity == null) {
+                    "Record Created"
+                } else {
+                    val changes = mutableListOf<String>()
+                    if (activityData.channel != editingActivity?.channel) changes.add("Channel")
+                    if (activityData.category != editingActivity?.category) changes.add("Category")
+                    if (activityData.description != editingActivity?.description) changes.add("Description")
+                    if (activityData.priority != editingActivity?.priority) changes.add("Priority")
+                    if (activityData.targetDate != editingActivity?.targetDate) changes.add("Target Date")
+                    
+                    if (changes.isNotEmpty()) "Profile Updated: ${changes.joinToString(", ")}"
+                    else "Record Updated"
+                }
+
                 val historyRecord = ActionHistory(
-                    id = (10000..99999).random().toLong(),
-                    actionId = actionId,
+                    id = Utils.getTimestamp(now) ?: (10000..99999).random().toLong(),
+                    actionId = numericActionId,
                     createdAt = now,
                     createdBy = currentUser?.staffId ?: "Anonymous",
                     updatedAt = now,
                     updatedBy = currentUser?.staffId ?: "Anonymous", 
                     completionRate = completionInt,
-                    actionResponse = if (editingActivity == null) "Record Created" else "Record Updated"
+                    actionResponse = updateContext
                 )
                 apiService.addHistoryRecord(historyRecord)
                 
                 // Update local state immediately for instant feedback
-                val currentActivity = if (editingActivity == null) finalActivity.copy(id = actionId, actionNumber = actionId) else finalActivity
+                val currentActivity = updatedActivityToUse ?: finalActivity
                 activities = if (editingActivity == null) activities + currentActivity else activities.map { if (it.actionNumber == actionId) currentActivity else it }
                 
                 val currentHistory = historyCache[actionId] ?: emptyList()
@@ -415,6 +440,7 @@ class AppViewModel(
 
                 expandedActionId = actionId
                 lastEditedActionId = actionId
+                editingActivity = null
                 refreshInternal()
                 fetchActivityHistoryInternal(actionId)
                 
@@ -426,7 +452,8 @@ class AppViewModel(
                 }
             } catch (e: Exception) {
                 println("Error saving activity: ${e.message}")
-                errorMessage = "Failed to save changes. Please check connection."
+                editingActivity = null // Clear on error too to prevent stuck state
+                errorMessage = "Failed to save changes: ${e.message}"
                 refresh()
             }
         }
@@ -466,10 +493,11 @@ class AppViewModel(
 
                 // Record this update in history
                 val now = getPlatform().currentDateTime
+                val numericActionId = actionNumber.replace("ACT-", "").trim()
                 
                 val historyRecord = ActionHistory(
-                    id = (10000..99999).random().toLong(),
-                    actionId = actionNumber,
+                    id = Utils.getTimestamp(now) ?: (10000..99999).random().toLong(),
+                    actionId = numericActionId,
                     createdAt = now,
                     createdBy = currentUser?.staffId ?: "Anonymous",
                     updatedAt = now,
@@ -533,7 +561,34 @@ class AppViewModel(
                     }
 
                     apiService.addAttachment(attachment)
-                    refresh()
+                    
+                    // Create History Record for the upload
+                    val now = getPlatform().currentDateTime
+                    val currentUserId = currentUser?.staffId ?: "Anonymous"
+                    val activity = activities.find { it.actionNumber.equals(actionNumber, ignoreCase = true) }
+                    val personalProgress = activity?.staffProgress?.get(currentUserId) ?: 0
+                    val numericActionId = actionNumber.replace("ACT-", "").trim()
+                    
+                    val historyRecord = ActionHistory(
+                        id = Utils.getTimestamp(now) ?: (10000..99999).random().toLong(),
+                        actionId = numericActionId,
+                        createdAt = now,
+                        createdBy = currentUserId,
+                        updatedAt = now,
+                        updatedBy = currentUserId,
+                        completionRate = personalProgress,
+                        actionResponse = "File Uploaded: ${attachment.fileName}"
+                    )
+                    apiService.addHistoryRecord(historyRecord)
+                    
+                    // Update local history cache
+                    val currentHistory = historyCache[actionNumber] ?: emptyList()
+                    historyCache = historyCache + (actionNumber to (listOf(historyRecord) + currentHistory)
+                        .distinctBy { it.id }
+                        .sortedWith(compareByDescending<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenByDescending { it.id }))
+
+                    refreshInternal()
+                    fetchActivityHistoryInternal(actionNumber)
 
                 } catch (e: Exception) {
                     println("Failed to save attachment: ${e.message}")
@@ -676,14 +731,16 @@ class AppViewModel(
         try {
             val history = apiService.getActionHistory(actionNumber)
             val targetId = actionNumber.replace("ACT-", "").trim()
-            val filtered = history.filter { record ->
+            val currentLocalHistory = historyCache[actionNumber] ?: emptyList()
+            val combined = (history + currentLocalHistory).distinctBy { it.id }
+            val finalFiltered = combined.filter { record ->
                 val recordActionId = record.actionId.trim()
                 recordActionId.equals(targetId, ignoreCase = true) || 
                 recordActionId.equals(actionNumber.trim(), ignoreCase = true) ||
                 recordActionId.replace("ACT-", "").equals(targetId, ignoreCase = true)
-            }.distinctBy { it.id }
+            }
             
-            historyCache = historyCache + (actionNumber to filtered.sortedWith(compareByDescending<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenByDescending { it.id }))
+            historyCache = historyCache + (actionNumber to finalFiltered.sortedWith(compareByDescending<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenByDescending { it.id }))
         } catch (e: Exception) {
             println("Failed to fetch history for $actionNumber: ${e.message}")
         }
