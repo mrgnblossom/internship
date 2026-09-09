@@ -145,25 +145,48 @@ data class Staff(
     val surname: String = "",
     @SerialName("mail_address") val mailAddress: String = "",
     val password: String = "",
-    @SerialName("is_active") val isActive: Boolean = true
+    @SerialName("is_active") val isActive: Boolean = true,
+    @SerialName("full_name") val fullNameField: String = "",
+    @SerialName("first_name") val firstName: String = "",
+    @SerialName("last_name") val lastName: String = ""
 ) {
-    val fullName: String get() = "$name $surname".trim()
+    val fullName: String get() {
+        if (fullNameField.isNotBlank()) return fullNameField.trim()
+        val combined = "$name $surname".trim()
+        if (combined.isNotBlank()) return combined
+        val firstLast = "$firstName $lastName".trim()
+        if (firstLast.isNotBlank()) return firstLast
+        return ""
+    }
 }
 
 /**
- * Normalizes Staff objects to support both id and staff_id.
+ * Normalizes Staff objects to support variations in field names.
  */
 object StaffSerializer : JsonTransformingSerializer<Staff>(Staff.serializer()) {
     override fun transformDeserialize(element: JsonElement): JsonElement {
         if (element !is JsonObject) return element
         val map = element.toMutableMap()
+        
+        // Normalize ID
         if (!map.containsKey("id") || map["id"] is JsonNull) {
-            if (map.containsKey("staff_id")) {
-                map["id"] = map["staff_id"]!!
-            } else if (map.containsKey("staffId")) {
-                map["id"] = map["staffId"]!!
+            val idVariants = listOf("staff_id", "staffId", "employee_id", "employeeId", "user_id", "userId")
+            for (variant in idVariants) {
+                if (map.containsKey(variant) && map[variant] !is JsonNull) {
+                    map["id"] = map[variant]!!
+                    break
+                }
             }
         }
+
+        // Normalize Name
+        if ((!map.containsKey("name") || map["name"] is JsonNull) && map.containsKey("first_name")) {
+            map["name"] = map["first_name"]!!
+        }
+        if ((!map.containsKey("surname") || map["surname"] is JsonNull) && map.containsKey("last_name")) {
+            map["surname"] = map["last_name"]!!
+        }
+        
         return JsonObject(map)
     }
 }

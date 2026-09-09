@@ -191,6 +191,60 @@ object Utils {
         return id.replace(Regex("[^a-zA-Z0-9]"), "").lowercase()
     }
 
+    /**
+     * Extracts only the numeric part of an ID, removing prefixes like "EMP-" or "USR-" 
+     * and trimming leading zeros. Handles cases like EMP-101 -> 101 and EMP-001 -> 1.
+     */
+    fun getNumericId(id: String): String {
+        val digits = id.replace(Regex("[^0-9]"), "").trimStart('0')
+        return digits.ifBlank { "" }
+    }
+
+    /**
+     * Robust check to see if two employee IDs refer to the same person, 
+     * even with inconsistent prefixes or padding (e.g., EMP-005 vs EMP-105).
+     */
+    fun isStaffIdMatch(id1: String, id2: String): Boolean {
+        val n1 = getNumericId(id1)
+        val n2 = getNumericId(id2)
+        if (n1.isEmpty() || n2.isEmpty()) return id1.trim().equals(id2.trim(), ignoreCase = true)
+        
+        // Match if numeric parts are identical (e.g. 101 == 101)
+        if (n1 == n2) return true
+        
+        // Match if one is a suffix of the other (handles EMP-005 vs EMP-105 matching on '5')
+        return if (n1.length > n2.length) n1.endsWith(n2) else n2.endsWith(n1)
+    }
+
+
+    /**
+     * Attempts to resolve a staff name from an ID or raw name string by checking 
+     * against the provided staff list with multiple matching strategies.
+     */
+    fun resolveStaffName(idOrName: String, staffList: List<Staff>): String {
+        val raw = idOrName.trim()
+        if (raw.isEmpty()) return "Unknown"
+        if (raw.equals("anonymous", ignoreCase = true)) return "Guest"
+        
+        val norm = normalizeId(raw)
+        
+        // 1. Try matching against IDs in the staff list using robust logic
+        val staff = staffList.find { 
+            isStaffIdMatch(it.id, raw) || 
+            it.fullName.trim().equals(raw, ignoreCase = true) ||
+            normalizeId(it.fullName) == norm
+        }
+        
+        if (staff != null && staff.fullName.isNotBlank()) return staff.fullName
+        
+        // 2. If it looks like a full name already, return it
+        if (raw.contains(" ") && raw.length > 3) return raw
+        
+        return raw
+    }
+
+
+
     fun getPriorityName(priority: Int): String {
         return when (priority) {
             1 -> "High"

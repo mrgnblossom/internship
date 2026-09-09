@@ -5,7 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 class AppViewModel(
-    private val apiService: ApiService,
+    private val repository: AppRepository,
     private val scope: CoroutineScope
 ) {
     var activities by mutableStateOf<List<Activity>>(emptyList())
@@ -80,6 +80,10 @@ class AppViewModel(
 
     var priorityDefinitions by mutableStateOf<List<PriorityValue>>(emptyList())
     
+    // Global name cache to resolve IDs to names from all available data sources
+    var globalStaffNameMap by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    
     // Action History State
     var historyCache by mutableStateOf<Map<String, List<ActionHistory>>>(emptyMap())
         private set
@@ -93,18 +97,27 @@ class AppViewModel(
         scope.launch {
             isLoading = true
             try {
-                val fetchedStaff = apiService.getStaff()
-                val fetchedStaffRoles = apiService.getStaffRoles()
-                val fetchedRoles = apiService.getRoles()
+                val data = repository.getInitialData()
                 
-                staffList = fetchedStaff
-                staffRoleList = fetchedStaffRoles
-                roleList = fetchedRoles
-                priorityDefinitions = apiService.getPriorityValues()
+                staffList = data.staff
+                staffRoleList = data.staffRoles
+                roleList = data.roles
+                priorityDefinitions = data.priorityDefinitions
+                
+                // Pre-populate global name map from initial staff data
+                val initialNameMap = mutableMapOf<String, String>()
+                data.staff.forEach { 
+                    if (it.fullName.isNotBlank()) {
+                        initialNameMap[it.id.trim()] = it.fullName
+                        initialNameMap[Utils.normalizeId(it.id)] = it.fullName
+                        initialNameMap[Utils.getNumericId(it.id)] = it.fullName
+                    }
+                }
+                globalStaffNameMap = initialNameMap
                 
                 // Build user credentials from staff and their roles
-                userCredentials = fetchedStaff.map { staff ->
-                    val roleId = fetchedStaffRoles.find { it.staffId == staff.id }?.roleId ?: 0
+                userCredentials = data.staff.map { staff ->
+                    val roleId = data.staffRoles.find { it.staffId == staff.id }?.roleId ?: 0
                     User(
                         staffId = staff.id,
                         name = staff.name,
@@ -131,10 +144,6 @@ class AppViewModel(
         return roleList.find { it.id == id }?.name ?: "Unknown Role"
     }
 
-    private fun getStatusId(name: String): Int {
-        return statusList.find { it.name.equals(name, ignoreCase = true) }?.id ?: 1
-    }
-
     private fun resolveStaffId(idOrName: String): String {
         val trimmed = idOrName.trim()
         if (trimmed.isEmpty()) return ""
@@ -144,60 +153,25 @@ class AppViewModel(
             return currentUser?.staffId ?: ""
         }
         
+        val norm = Utils.normalizeId(trimmed)
+        val num = Utils.getNumericId(trimmed)
+        
         // Try to find by ID first
-        val byId = staffList.find { it.id.trim().equals(trimmed, ignoreCase = true) }
+        val byId = staffList.find { 
+            val sid = it.id.trim()
+            sid.equals(trimmed, ignoreCase = true) || 
+            Utils.normalizeId(sid) == norm || 
+            (num.isNotEmpty() && Utils.getNumericId(sid) == num)
+        }
         if (byId != null) return byId.id
+        
         // Try to find by Name
-        val byName = staffList.find { it.fullName.trim().equals(trimmed, ignoreCase = true) || it.name.trim().equals(trimmed, ignoreCase = true) }
+        val byName = staffList.find { 
+            it.fullName.trim().equals(trimmed, ignoreCase = true) || 
+            it.name.trim().equals(trimmed, ignoreCase = true) ||
+            Utils.normalizeId(it.fullName) == norm
+        }
         return byName?.id ?: trimmed
-    }
-
-    private fun syncActivityProgress(activity: Activity, forceCalculate: Boolean = true): Activity {
-        val normalizedAssignees = activity.assignedTo
-            .map { resolveStaffId(it) }
-            .filter { it.isNotBlank() }
-            .distinct()
-            
-        val currentProgress = activity.staffProgress.mapKeys { resolveStaffId(it.key) }.toMutableMap()
-
-        // If not forcing calculation and no one has made a personal progress update yet,
-        // preserve the original mock data (completion rate and status).
-        if (!forceCalculate && currentProgress.values.all { it == 0 }) {
-            return activity.copy(
-                assignedTo = normalizedAssignees,
-                staffProgress = currentProgress
-            )
-        }
-        
-        // Ensure all assignees are in the progress map
-        normalizedAssignees.forEach { staffId ->
-            if (staffId !in currentProgress) {
-                currentProgress[staffId] = 0
-            }
-        }
-        
-        // Remove progress for people no longer assigned
-        val keysToRemove = currentProgress.keys.filter { it !in normalizedAssignees }
-        keysToRemove.forEach { currentProgress.remove(it) }
-        
-        val avgProgress = if (normalizedAssignees.isNotEmpty()) {
-            currentProgress.values.sum().toFloat() / normalizedAssignees.size
-        } else 0f
-        
-        val completionInt = avgProgress.toInt()
-        val syncedStatus = when {
-            completionInt == 100 -> getStatusId("finished")
-            completionInt > 0 -> getStatusId("in progress")
-            activity.actionStatus == getStatusId("finished") || activity.actionStatus == getStatusId("in progress") -> getStatusId("assigned")
-            else -> activity.actionStatus
-        }
-        
-        return activity.copy(
-            assignedTo = normalizedAssignees,
-            staffProgress = currentProgress,
-            completionRate = "$completionInt%",
-            actionStatus = syncedStatus
-        )
     }
 
     private fun isPriorityMatch(activityPriority: Int, targetPriority: String): Boolean {
@@ -219,90 +193,20 @@ class AppViewModel(
     private suspend fun refreshInternal() {
         isLoading = true
         try {
-            val fetchedPriorityValues = apiService.getPriorityValues()
-            val fetchedActivities = apiService.getActivities()
-            val fetchedAttachments = apiService.getAttachments()
-            val fetchedStaff = apiService.getStaff()
-            val fetchedStatus = apiService.getStatusList()
-            val fetchedChannels = apiService.getChannelsFull()
-            val fetchedSubChannels = apiService.getSubChannels()
-            val fetchedCategories = apiService.getCategories()
-            val fetchedSubCategories = apiService.getSubCategories()
-            val fetchedSubCategories2 = apiService.getSubCategories2()
-            val fetchedRoles = apiService.getRoles()
-            val fetchedStaffRoles = apiService.getStaffRoles()
-            val fetchedPriorities = apiService.getPriorities()
-            val fetchedAssignedBy = apiService.getAssignedBy()
-            val fetchedHistory = apiService.getActionHistory(null)
+            val result = repository.refresh(currentUser, sessionAttachments)
 
-            // Apply metadata BEFORE processing activities to ensure resolveStaffId works
-            priorityDefinitions = fetchedPriorityValues
-            staffList = fetchedStaff
-            statusList = fetchedStatus
-            channelList = fetchedChannels
-            subChannelList = fetchedSubChannels
-            categoryList = fetchedCategories
-            subCategoryList = fetchedSubCategories
-            subCategory2List = fetchedSubCategories2
-            roleList = fetchedRoles
-            staffRoleList = fetchedStaffRoles
-
-            activities = fetchedActivities.map { activity ->
-                val matchingPriority = fetchedPriorities.find {
-                    it.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
-                }?.priority ?: activity.priority
-
-                val targetId = activity.actionNumber.replace("ACT-", "").trim()
-                
-                val matchingAssignedBy = fetchedAssignedBy.filter { record ->
-                    val recordActionId = record.actionNumber.trim()
-                    recordActionId.equals(targetId, ignoreCase = true) || 
-                    recordActionId.equals(activity.actionNumber.trim(), ignoreCase = true) ||
-                    recordActionId.replace("ACT-", "").equals(targetId, ignoreCase = true)
-                }
-                val firstMatch = matchingAssignedBy.firstOrNull()
-
-                // Fallback to AssignedBy only if the activity's assignedTo list is empty
-                val resolvedAssignedTo = if (activity.assignedTo.isEmpty()) {
-                    matchingAssignedBy.flatMap { it.assignedTo }
-                } else {
-                    activity.assignedTo
-                }
-                
-                val activityHistory = fetchedHistory.filter { record ->
-                    val recordActionId = record.actionId.trim()
-                    recordActionId.equals(targetId, ignoreCase = true) || 
-                    recordActionId.equals(activity.actionNumber.trim(), ignoreCase = true) ||
-                    recordActionId.replace("ACT-", "").equals(targetId, ignoreCase = true)
-                }.sortedWith(compareBy<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenBy { it.id })
-                
-                val latestHistory = activityHistory.lastOrNull()
-                val resolvedLastUpdatedBy = latestHistory?.createdBy ?: activity.assignedById
-
-                val resolvedAssignedById = resolveStaffId(firstMatch?.assignedById ?: activity.assignedById)
-                val resolvedAssignedByName = firstMatch?.assignedByName ?: activity.assignedByName
-
-                val nestedAttachments = activity.attachments
-                val standaloneMatch = fetchedAttachments.filter { attachment ->
-                    attachment.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true)
-                }
-
-                val allAttachments = (nestedAttachments + standaloneMatch + sessionAttachments)
-                    .filter { it.actionNumber.trim().equals(activity.actionNumber.trim(), ignoreCase = true) }
-                    .distinctBy { it.attachmentId }
-                    .filter { it.attachmentId.isNotBlank() }
-
-                // Apply unified sync logic (trusting activity.staffProgress)
-                // Initially, we don't force calculation so mock data is preserved
-                syncActivityProgress(activity.copy(
-                    assignedTo = resolvedAssignedTo,
-                    attachments = allAttachments,
-                    priority = matchingPriority,
-                    lastUpdatedBy = resolvedLastUpdatedBy,
-                    assignedById = resolvedAssignedById,
-                    assignedByName = resolvedAssignedByName
-                ), forceCalculate = false)
-            }
+            activities = result.activities
+            staffList = result.staff
+            statusList = result.status
+            channelList = result.channels
+            subChannelList = result.subChannels
+            categoryList = result.categories
+            subCategoryList = result.subCategories
+            subCategory2List = result.subCategories2
+            roleList = result.roles
+            staffRoleList = result.staffRoles
+            priorityDefinitions = result.priorityDefinitions
+            globalStaffNameMap = result.nameMap
 
             errorMessage = null
         } catch (e: Exception) {
@@ -330,110 +234,22 @@ class AppViewModel(
     fun addOrUpdateActivity(activityData: Activity) {
         scope.launch {
             try {
-                val finalActivity = syncActivityProgress(activityData.copy(
-                    lastUpdatedBy = currentUser?.staffId ?: "Unknown"
-                ))
-
-                val completionInt = finalActivity.completionRate.replace("%", "").toIntOrNull() ?: 0
-                
-                println("Saving Activity: ${activityData.actionNumber} (ID: ${activityData.id})")
-                var updatedActivityToUse: Activity? = null
-                val actionId = if (editingActivity == null) {
-                    val nextNum = activities
-                        .mapNotNull {
-                            it.actionNumber.substringAfter("ACT-")
-                                .substringBefore("-")
-                                .toIntOrNull()
-                        }
-                        .maxOrNull() ?: 1000
-                    val nextId = "ACT-${nextNum + 1}"
-                    
-                    val creatorId = currentUser?.staffId ?: "Anonymous"
-                    val creatorName = currentUser?.fullName ?: "Anonymous"
-                    
-                    val newActivity = finalActivity.copy(
-                        id = nextId, 
-                        actionNumber = nextId,
-                        assignedById = creatorId,
-                        assignedByName = creatorName
-                    )
-                    apiService.addActivity(newActivity)
-                    
-                    val assignedBy = AssignedBy(
-                        id = nextId,
-                        actionNumber = nextId,
-                        assignedById = creatorId,
-                        assignedByName = creatorName,
-                        assignedTo = finalActivity.assignedTo
-                    )
-                    apiService.addAssignedBy(assignedBy)
-                    
-                    val priorityInfo = PriorityInfo(
-                        id = nextId,
-                        actionNumber = nextId,
-                        priority = finalActivity.priority
-                    )
-                    apiService.addPriority(priorityInfo)
-                    
-                    nextId
-                } else {
-                    val activityId = editingActivity?.id?.ifBlank { finalActivity.actionNumber } ?: finalActivity.actionNumber
-                    val updatedActivity = finalActivity.copy(id = activityId)
-                    updatedActivityToUse = updatedActivity
-                    apiService.updateActivity(updatedActivity)
-                    
-                    val assignedBy = AssignedBy(
-                        id = activityId,
-                        actionNumber = finalActivity.actionNumber,
-                        assignedById = finalActivity.assignedById.ifBlank { currentUser?.staffId ?: "Anonymous" },
-                        assignedByName = finalActivity.assignedByName.ifBlank { currentUser?.fullName ?: "Anonymous" },
-                        assignedTo = finalActivity.assignedTo
-                    )
-                    apiService.updateAssignedBy(assignedBy)
-                    
-                    val priorityInfo = PriorityInfo(
-                        id = activityId,
-                        actionNumber = finalActivity.actionNumber,
-                        priority = finalActivity.priority
-                    )
-                    apiService.updatePriority(priorityInfo)
-                    
-                    finalActivity.actionNumber
-                }
-                
-                // Record this change in history
-                val now = getPlatform().currentDateTime
-                val numericActionId = actionId.replace("ACT-", "").trim()
-                
-                val updateContext = if (editingActivity == null) {
-                    "Record Created"
-                } else {
-                    val changes = mutableListOf<String>()
-                    if (activityData.channel != editingActivity?.channel) changes.add("Channel")
-                    if (activityData.category != editingActivity?.category) changes.add("Category")
-                    if (activityData.description != editingActivity?.description) changes.add("Description")
-                    if (activityData.priority != editingActivity?.priority) changes.add("Priority")
-                    if (activityData.targetDate != editingActivity?.targetDate) changes.add("Target Date")
-                    
-                    if (changes.isNotEmpty()) "Profile Updated: ${changes.joinToString(", ")}"
-                    else "Record Updated"
-                }
-
-                val historyRecord = ActionHistory(
-                    id = Utils.getTimestamp(now) ?: (10000..99999).random().toLong(),
-                    actionId = numericActionId,
-                    createdAt = now,
-                    createdBy = currentUser?.staffId ?: "Anonymous",
-                    updatedAt = now,
-                    updatedBy = currentUser?.staffId ?: "Anonymous", 
-                    completionRate = completionInt,
-                    actionResponse = updateContext
+                val result = repository.addOrUpdateActivity(
+                    activityData = activityData,
+                    currentUser = currentUser,
+                    editingActivity = editingActivity,
+                    activities = activities
                 )
-                apiService.addHistoryRecord(historyRecord)
                 
-                // Update local state immediately for instant feedback
-                val currentActivity = updatedActivityToUse ?: finalActivity
-                activities = if (editingActivity == null) activities + currentActivity else activities.map { if (it.actionNumber == actionId) currentActivity else it }
+                val currentActivity = result.activity
+                val actionId = result.actionId
+                val historyRecord = result.historyRecord
+
+                activities = if (editingActivity == null) {
+                    activities + currentActivity
+                } else {
+                    activities.map { if (it.actionNumber == actionId) currentActivity else it }
+                }
                 
                 val currentHistory = historyCache[actionId] ?: emptyList()
                 historyCache = historyCache + (actionId to (listOf(historyRecord) + currentHistory).distinctBy { it.id }.sortedWith(compareByDescending<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenByDescending { it.id }))
@@ -441,6 +257,8 @@ class AppViewModel(
                 expandedActionId = actionId
                 lastEditedActionId = actionId
                 editingActivity = null
+                
+                // Refresh to ensure everything is synced with backend
                 refreshInternal()
                 fetchActivityHistoryInternal(actionId)
                 
@@ -452,7 +270,7 @@ class AppViewModel(
                 }
             } catch (e: Exception) {
                 println("Error saving activity: ${e.message}")
-                editingActivity = null // Clear on error too to prevent stuck state
+                editingActivity = null
                 errorMessage = "Failed to save changes: ${e.message}"
                 refresh()
             }
@@ -462,52 +280,22 @@ class AppViewModel(
     fun updateStaffProgress(actionNumber: String, staffId: String, progress: Int, response: String = "") {
         scope.launch {
             try {
-                val activity = activities.find { it.actionNumber == actionNumber } ?: return@launch
+                val result = repository.updateStaffProgress(
+                    actionNumber = actionNumber,
+                    staffId = staffId,
+                    progress = progress,
+                    response = response,
+                    currentUser = currentUser,
+                    activities = activities,
+                    statusList = statusList,
+                    staffList = staffList
+                )
                 
-                val updatedProgressMap = activity.staffProgress.toMutableMap()
-                val targetId = if (staffId == "AGGREGATED") "AGGREGATED" else resolveStaffId(staffId)
+                val updatedActivity = result.activity
+                val historyRecord = result.historyRecord
 
-                val updatedActivity = if (targetId == "AGGREGATED") {
-                    // Manual override of the overall completion rate
-                    activity.copy(
-                        completionRate = "$progress%",
-                        actionStatus = when {
-                            progress == 100 -> getStatusId("finished")
-                            progress > 0 -> getStatusId("in progress")
-                            else -> getStatusId("assigned")
-                        },
-                        lastUpdatedBy = currentUser?.staffId ?: "Anonymous"
-                    )
-                } else {
-                    updatedProgressMap[targetId] = progress.coerceIn(0, 100)
-                    syncActivityProgress(activity.copy(
-                        staffProgress = updatedProgressMap,
-                        lastUpdatedBy = currentUser?.staffId ?: "Anonymous"
-                    ))
-                }
-                
-                apiService.updateActivity(updatedActivity)
-                
-                // Update local state immediately for instant UI feedback
                 activities = activities.map { if (it.actionNumber == actionNumber) updatedActivity else it }
 
-                // Record this update in history
-                val now = getPlatform().currentDateTime
-                val numericActionId = actionNumber.replace("ACT-", "").trim()
-                
-                val historyRecord = ActionHistory(
-                    id = Utils.getTimestamp(now) ?: (10000..99999).random().toLong(),
-                    actionId = numericActionId,
-                    createdAt = now,
-                    createdBy = currentUser?.staffId ?: "Anonymous",
-                    updatedAt = now,
-                    updatedBy = currentUser?.staffId ?: "Anonymous",
-                    completionRate = progress,
-                    actionResponse = if (targetId == "AGGREGATED") "Overall Progress Updated: $response" else response.ifBlank { "Progress Updated" }
-                )
-                apiService.addHistoryRecord(historyRecord)
-
-                // Update local history cache immediately for instant UI feedback
                 val currentHistory = historyCache[actionNumber] ?: emptyList()
                 historyCache = historyCache + (actionNumber to (listOf(historyRecord) + currentHistory)
                     .distinctBy { it.id }
@@ -525,7 +313,7 @@ class AppViewModel(
     fun deleteActivity(actionNumber: String) {
         scope.launch {
             try {
-                apiService.deleteActivity(actionNumber)
+                repository.deleteActivity(actionNumber)
                 if (expandedActionId == actionNumber) expandedActionId = null
                 refresh()
             } catch (_: Exception) {
@@ -553,35 +341,21 @@ class AppViewModel(
 
                     sessionAttachments.add(attachment)
                     
+                    val result = repository.addAttachment(
+                        attachment = attachment,
+                        currentUser = currentUser,
+                        activities = activities
+                    )
+                    
+                    val updatedActivity = result.activity
+                    val historyRecord = result.historyRecord
+
                     activities = activities.map { activity ->
                         if (activity.actionNumber.trim().equals(actionNumber.trim(), ignoreCase = true)) {
-                            val merged = (activity.attachments + attachment).distinctBy { it.attachmentId }
-                            activity.copy(attachments = merged)
+                            updatedActivity
                         } else activity
                     }
-
-                    apiService.addAttachment(attachment)
                     
-                    // Create History Record for the upload
-                    val now = getPlatform().currentDateTime
-                    val currentUserId = currentUser?.staffId ?: "Anonymous"
-                    val activity = activities.find { it.actionNumber.equals(actionNumber, ignoreCase = true) }
-                    val personalProgress = activity?.staffProgress?.get(currentUserId) ?: 0
-                    val numericActionId = actionNumber.replace("ACT-", "").trim()
-                    
-                    val historyRecord = ActionHistory(
-                        id = Utils.getTimestamp(now) ?: (10000..99999).random().toLong(),
-                        actionId = numericActionId,
-                        createdAt = now,
-                        createdBy = currentUserId,
-                        updatedAt = now,
-                        updatedBy = currentUserId,
-                        completionRate = personalProgress,
-                        actionResponse = "File Uploaded: ${attachment.fileName}"
-                    )
-                    apiService.addHistoryRecord(historyRecord)
-                    
-                    // Update local history cache
                     val currentHistory = historyCache[actionNumber] ?: emptyList()
                     historyCache = historyCache + (actionNumber to (listOf(historyRecord) + currentHistory)
                         .distinctBy { it.id }
@@ -602,7 +376,7 @@ class AppViewModel(
         scope.launch {
             try {
                 sessionAttachments.removeAll { it.attachmentId == attachmentId }
-                apiService.deleteAttachment(attachmentId)
+                repository.deleteAttachment(attachmentId)
                 refresh()
             } catch (_: Exception) {
                 refresh()
@@ -717,7 +491,7 @@ class AppViewModel(
         currentScreen = Screen.ActionHistory
         scope.launch {
             try {
-                val history = apiService.getActionHistory(null)
+                val history = repository.fetchActionHistory(null)
                 historyCache = historyCache + ("GLOBAL" to history.sortedWith(compareByDescending<ActionHistory> { Utils.getTimestamp(it.updatedAt) ?: 0L }.thenByDescending { it.id }))
             } catch (_: Exception) {}
         }
@@ -729,7 +503,7 @@ class AppViewModel(
 
     private suspend fun fetchActivityHistoryInternal(actionNumber: String) {
         try {
-            val history = apiService.getActionHistory(actionNumber)
+            val history = repository.fetchActionHistory(actionNumber)
             val targetId = actionNumber.replace("ACT-", "").trim()
             val currentLocalHistory = historyCache[actionNumber] ?: emptyList()
             val combined = (history + currentLocalHistory).distinctBy { it.id }

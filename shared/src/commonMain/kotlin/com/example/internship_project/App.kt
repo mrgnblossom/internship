@@ -47,14 +47,20 @@ fun App() {
 
     MaterialTheme(colorScheme = lightColorScheme) {
         val apiService = remember { ApiService() }
+        val repository = remember { AppRepositoryImpl(apiService) }
         val scope = rememberCoroutineScope()
-        val viewModel = remember { AppViewModel(apiService, scope) }
+        val viewModel = remember { AppViewModel(repository, scope) }
         val listState = rememberLazyListState()
         val snackbarHostState = remember { SnackbarHostState() }
         
 
+
+        // so like basically the viewmodel.currentScreen is a variable we use to keep the state of the screen,
+        // in this file we change the screens if the current screen changes.
+        // what we compare it with in a enum that we have defined inside the Activity.kt file.
         if (viewModel.currentScreen == Screen.Login) {
             LoginScreen(
+                //if we are indeed inside the login screen then we first fetch the list of users from the api,
                 users = viewModel.userCredentials,
                 onLoginSuccess = { user: User -> viewModel.login(user) }
             ) {
@@ -117,6 +123,11 @@ fun App() {
                     if (tempStartDate != null) viewModel.selectedStartDate = tempStartDate
                     if (tempEndDate != null) viewModel.selectedEndDate = tempEndDate
                     viewModel.currentScreen = Screen.Dashboard
+                },
+                onReset = {
+                    viewModel.resetFilters()
+                    tempStartDate = null
+                    tempEndDate = null
                 }
             )
 
@@ -151,7 +162,7 @@ fun App() {
                                             Screen.Dashboard -> stringResource(Res.string.app_name)
                                             Screen.ActivityForm -> if (viewModel.editingActivity == null) stringResource(Res.string.new_action_plan) else stringResource(Res.string.modify_action_profile)
                                             Screen.Attachments -> "File Repository"
-                                            Screen.ActionHistory -> if (viewModel.selectedHistoryActionId != null) "Action History" else "Audit Trail"
+                                            Screen.ActionHistory -> "Action History"
                                             Screen.ActivityDetails -> "Action Detail"
                                             else -> stringResource(Res.string.app_name)
                                         }, 
@@ -592,7 +603,8 @@ fun App() {
                                 historyCache = viewModel.historyCache,
                                 staffList = viewModel.staffList,
                                 currentUser = viewModel.currentUser,
-                                selectedActionId = viewModel.selectedHistoryActionId
+                                selectedActionId = viewModel.selectedHistoryActionId,
+                                nameMap = viewModel.globalStaffNameMap
                             )
                         }
                         Screen.FileViewer -> {

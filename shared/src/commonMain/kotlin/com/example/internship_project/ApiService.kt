@@ -10,13 +10,17 @@ import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.*
 
 class ApiService {
+    //this part basically sets up some ground rules, for example the first
+    //one states that if we encounter an error in our json file we enable it to be ignored
+    //
     private val json = Json {
-        ignoreUnknownKeys = true
-        useAlternativeNames = false
+        ignoreUnknownKeys = true //says not to throw the error when there is a wrong json element returned
+        useAlternativeNames = false //
         coerceInputValues = true
         isLenient = true
     }
 
+    //
     private val client = HttpClient {
         install(ContentNegotiation) {
             json(json)
@@ -26,6 +30,10 @@ class ApiService {
         }
     }
 
+
+    //these are all the endpoints that are created by me at mockoon defined in here
+    //we couldve just directly written the urls themselves but ai suggested this so that
+    //if my port number changed I could just change one variable and be done with it.
     private val host = "localhost"
     private val port = "3001"
 
@@ -44,6 +52,10 @@ class ApiService {
     private val historyUrl = "http://$host:$port/action_history"
     private val roleUrl = "http://$host:$port/role"
     private val staffRoleUrl = "http://$host:$port/staff_role"
+
+
+
+    //from what I see the rest of these methods are written to get, post, set and delete the stuff from the objects.
 
     suspend fun getPriorityValues(): List<PriorityValue> {
         return try {
